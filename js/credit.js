@@ -421,8 +421,10 @@ function crOpinionHtml(d, apps, comment) {
    <table class="cr-t cr-fix"><colgroup><col><col style="width:10mm"><col style="width:15mm"><col style="width:30mm"><col style="width:26mm"><col style="width:10mm"><col style="width:15mm"></colgroup>
     <thead><tr><th colspan="4">전 적 교</th><th colspan="3">본 대 학</th></tr>
     <tr><th>대학명 · 학과명</th><th>학년</th><th>성명</th><th>영문명</th><th>지원학과</th><th>학년</th><th>성명</th></tr></thead>
-    <tbody>${apps.map(a => { const r = crOf(a.id) || {}; const sch = [crSchool(a), r.prev_major].filter(Boolean).join(' · ');
-      return `<tr><td class="l fit1">${esc(sch)}</td><td>${r.prev_year ? esc(r.prev_year) : ''}</td><td>${esc(a.name_ko)}</td><td class="en">${esc(a.name_en || '')}</td>
+    <tbody>${apps.map(a => { const r = crOf(a.id) || {};
+      // 대학명·학과명 두 줄 표기 (학과명이 없으면 둘째 줄은 빈칸으로 둠)
+      const sch = `<div class="fit1">${esc(crSchool(a))}</div><div class="fit1">${r.prev_major ? esc(r.prev_major) : '&nbsp;'}</div>`;
+      return `<tr><td class="l cr-sch">${sch}</td><td>${r.prev_year ? esc(r.prev_year) : ''}</td><td>${esc(a.name_ko)}</td><td class="en">${esc(a.name_en || '')}</td>
       <td class="fit1">${esc(deptName(a.department_id))}</td><td>${a.transfer_year ? esc(a.transfer_year) : ''}</td><td>${esc(a.name_ko)}</td></tr>`; }).join('')}</tbody></table>
    <h4 class="cr-h">2. 성적사항</h4>
    <table class="cr-t"><thead><tr><th colspan="5">전적교 이수(취득)성적 현황</th><th colspan="5">본대학 성적인정(학점) 현황</th></tr>
