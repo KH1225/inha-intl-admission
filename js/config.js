@@ -18,7 +18,7 @@ window.CONFIG = {
   IDLE_MINUTES: 30,             // 아무 조작이 없으면 자동 로그아웃
 
   // 현황판의 '서류 보완 현황'을 보이지 않게 할 계정의 직번 (예: 국제교류팀장)
-  HIDE_FIX_PANEL_EMP: ['__EMP__'],
+  HIDE_FIX_PANEL_EMP: ['1991017'],
 
   // 등록금고지서 하단 안내문 (학교 방침에 맞게 수정하세요)
   NOTICE_LINES: [
