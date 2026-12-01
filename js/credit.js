@@ -408,7 +408,7 @@ function runCreditPrint() {
     if (rv) g.apps.forEach(a => { html += crReviewHtml(a); });
   });
   closeModal();
-  printHtml(html, { mark: true });
+  printHtml(html); // 검토의견서·학점인정 심의는 외부 제출용이라 반출금지·출력자 문구를 넣지 않음
   if (typeof logAccess === 'function') logAccess('학점인정 서류 인쇄', creditTargets().map(a => a.id), [op ? '검토의견서' : '', rv ? '사정표' : ''].filter(Boolean).join('·'));
 }
 /* 「편입학 성적인정 검토 의견서」 (학과별) */
