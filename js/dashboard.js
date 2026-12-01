@@ -340,6 +340,7 @@ function exportCsv() {
    미비 여부는 제출서류 체크리스트(받음 체크) 기준입니다. */
 function fixTargets() {
   if (!can.broad()) return [];
+  if ((CONFIG.HIDE_FIX_PANEL_EMP || []).map(String).includes(String(S.profile?.emp_no ?? '').trim())) return [];
   return S.apps.filter(a => a.status !== '접수취소' && !(typeof isSample === 'function' && isSample(a)))
     .map(a => ({ a, miss: missingDocs(a) }))
     .filter(x => x.a.status === '보완요청' || (x.a.status === '면접심사' && x.miss.length))
