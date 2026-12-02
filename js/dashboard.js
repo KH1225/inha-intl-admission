@@ -307,6 +307,7 @@ async function changeStatus(id, el) {
   if (to === from) return;
   if (to === '접수취소') { el.value = from; cancelApplication(id); return; }
   if (to === '최종합격' && langReq(a).need && !confirm(`⚠ ${a.name_ko} 지원자는 한국어능력 요건을 아직 채우지 못했습니다.\n${langReq(a).reason}\n\n조선기계공학과 TOPIK 2급, 그 외 학과 TOPIK 3급 이상(또는 사회통합 ${LANG_KIIP_MIN}단계 이상) 성적표를 제출해야 최종합격입니다.\n그래도 최종합격 처리할까요?`)) { el.value = from; return; }
+  if (to === '최종합격' && typeof deptFailed === 'function' && deptFailed(a) && !confirm(`⚠ ${a.name_ko} 지원자는 학과 면접 판정이 '불합격'입니다.\n학과 쪽이 불합격이면 국제교류원 판정과 상관없이 최종 불합격입니다.\n\n그래도 최종합격 처리할까요?`)) { el.value = from; return; }
   if ((to === '최종합격' || to === '불합격') && !confirm(`${a.name_ko} 지원자를 '${to}' 처리합니다. 계속할까요?`)) { el.value = from; return; }
   el.disabled = true;
   const { error } = await sb.from('applicants').update({ status: to }).eq('id', id);
