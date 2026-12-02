@@ -58,6 +58,9 @@ function setAbsent(id) {
   else { d.item1 = ''; d.item2 = ''; d.item3 = ''; d.result = ABSENT; }
   evTouch(id); keepScrollRender(id);
 }
+/* 최종 판정 (2026-12-02): 학과 쪽이 불합격이면 국제교류원 판정과 상관없이 불합격, 그 밖에는 국제교류원 판정 */
+const deptFailed = a => { const e = getEv(a.id, '학과장'); return !!(e && e.result === '불합격'); };
+const finalOf = (a, dirResult) => (deptFailed(a) ? '불합격' : dirResult || '');
 function autoResult(d) {
   if (isAbsent(d)) return ABSENT;
   const g = [d.item1, d.item2, d.item3];
@@ -150,6 +153,7 @@ function evalCardView(a) {
    <div class="muted small">${esc(deptName(a.department_id))} · ${esc(a.nationality)}${langLabel(a) ? ' · ' + langLabel(a) : ''} ${ivWhen(a)}</div>
    
    <div class="kv" style="margin-top:8px"><div><span>${esc(whoLabel(a, '원장'))}</span><b>${evBadge(e1)} ${e1 && e1.submitted ? signImg(e1, '22px') : ''}</b></div><div><span>${esc(whoLabel(a, '학과장'))}</span><b>${evBadge(e2)} ${e2 && e2.submitted ? signImg(e2, '22px') : ''}</b></div></div>
+   ${deptFailed(a) && !(e1 && e1.result === '불합격') ? `<div class="warn small" style="margin-top:6px">최종 판정: <b>불합격</b> — 학과 쪽이 불합격이라 국제교류원 판정과 상관없이 불합격입니다.</div>` : ''}
    ${e1 && e1.comment ? `<div class="muted small" style="margin-top:6px">${isSplit(a, '원장') ? '국제교류원' : '원장'} 의견: ${esc(e1.comment)}</div>` : ''}
    ${can.admin() && (e1 && e1.submitted || e2 && e2.submitted) ? `<div style="margin-top:8px">
      ${e2 && e2.submitted ? `<button class="btn sm" onclick="cancelSubmit('${a.id}','학과장')">학과장 제출 취소</button>` : ''}
@@ -177,6 +181,7 @@ function evalCardEdit(a, t) {
     ${e.submitted ? '<span class="pill s-pass">제출 완료</span>' : '<span class="pill s-fix">작성 중</span>'}${e.submitted && signImg(e, '26px') ? ` <span class="sign-mini">${signImg(e, '26px')}</span>` : ''}</h3>
    <div class="muted small">${esc(deptName(a.department_id))} · ${esc(a.nationality)}${langLabel(a) ? ' · ' + langLabel(a) : ''}${a.high_school ? ' · ' + esc(a.high_school) : ''}${a.prev_university ? ' · ' + esc(a.prev_university) : ''}${a.status !== '면접심사' ? ` · 현재 상태: ${esc(a.status)}` : ''} ${ivWhen(a)}</div></div></div>
    <div class="ev-3">${items}</div>
+   ${t === '원장' && deptFailed(a) ? `<div class="warn small" style="margin-top:8px">학과 쪽 판정이 <b>불합격</b>이라, 국제교류원 판정과 상관없이 최종 불합격입니다.</div>` : ''}
    ${ref ? `<div class="ev-ref"><span>${esc(whoLabel(a, refT))} 평가(참고): ${evBadge(ref)}</span><span>${ref.comment ? esc(ref.comment) : ''}</span></div>` : ''}
    <div class="ev-bottom"><textarea id="evc-${a.id}" ${locked ? 'disabled' : ''} placeholder="${t === '원장' ? '종합심사의견 (선택)' : '평가 의견 (선택)'}" oninput="S.evalDraft['${a.id}'].comment=this.value;evTouch('${a.id}')">${esc(d.comment)}</textarea>
     ${resHtml}
@@ -721,13 +726,14 @@ function evalStatsHtml() {
   const c = { 합격: 0, 불합격: 0, 보류: 0, 면접불참: 0, 미평가: 0 }; let sub = 0;
   list.forEach(a => {
     const e = getEv(a.id, side), d = myTypeFor(a) === side ? S.evalDraft[a.id] : null;
-    const r = d ? (isAbsent(d) ? ABSENT : d.item1 && d.item2 && d.item3 ? d.result || autoResult(d) : '') : (e && e.result) || '';
+    let r = d ? (isAbsent(d) ? ABSENT : d.item1 && d.item2 && d.item3 ? d.result || autoResult(d) : '') : (e && e.result) || '';
+    if (side === '원장') r = finalOf(a, r);
     c[c[r] != null && r !== '미평가' ? r : '미평가']++;
     if (e && e.submitted) sub++;
   });
   const chip = (k, cls) => `<div class="ev-stat ${cls}"><span>${k}</span><b>${c[k]}</b></div>`;
   return `<div id="ev-stats" class="ev-stats">${chip('합격', 'pass')}${chip('불합격', 'fail')}${chip('보류', 'hold')}${chip('면접불참', 'absent')}${chip('미평가', 'none')}
-   <div class="ev-stat-note"><b>${side === '원장' ? '국제교류원 판정' : '학과 판정'} 기준</b><br>전체 ${list.length}명 · 제출 완료 ${sub}명<br><span class="muted">작성 중인 판정 포함 · 20초마다 자동 갱신</span></div></div>`;
+   <div class="ev-stat-note"><b>${side === '원장' ? '최종 판정' : '학과 판정'} 기준</b>${side === '원장' ? '<br><span class="muted">학과 불합격이면 불합격, 그 밖에는 국제교류원 판정</span>' : ''}<br>전체 ${list.length}명 · 제출 완료 ${sub}명<br><span class="muted">작성 중인 판정 포함 · 20초마다 자동 갱신</span></div></div>`;
 }
 function updateEvalStats() {
   const el = $('#ev-stats'); if (el) el.outerHTML = evalStatsHtml();
