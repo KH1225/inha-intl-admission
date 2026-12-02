@@ -49,7 +49,17 @@ function draftOf(id) {
   }
   return S.evalDraft[id];
 }
+/* 면접불참: 3개 항목 평가 없이 판정만 '면접불참'으로 제출 (합격/불합격 판정은 바꾸지 않음) */
+const ABSENT = '면접불참';
+const isAbsent = d => !!d && d.result === ABSENT;
+function setAbsent(id) {
+  const d = draftOf(id);
+  if (isAbsent(d)) d.result = '';
+  else { d.item1 = ''; d.item2 = ''; d.item3 = ''; d.result = ABSENT; }
+  evTouch(id); keepScrollRender(id);
+}
 function autoResult(d) {
+  if (isAbsent(d)) return ABSENT;
   const g = [d.item1, d.item2, d.item3];
   if (g.some(x => !x)) return g.includes('C') ? '불합격' : '';
   return g.includes('C') ? '불합격' : '합격';
@@ -104,6 +114,7 @@ function renderEval() {
 
 function evBadge(e) {
   if (!e) return '<span class="muted">미작성</span>';
+  if (isAbsent(e)) return `<b>${ABSENT}</b>${e.submitted ? ' (제출됨)' : ' (임시저장)'}`;
   return `${[e.item1, e.item2, e.item3].map(x => x || '-').join(' / ')} → <b>${esc(e.result || '-')}</b>${e.submitted ? ' (제출됨)' : ' (임시저장)'}`;
 }
 /* 편입학 지원자: 편입 학년과 협약학교 표시 */
@@ -148,19 +159,20 @@ function evalCardEdit(a, t) {
   const d = draftOf(a.id), e = getEv(a.id, t) || {};
   const locked = !!e.submitted || (a.status !== '면접심사');
   const o = orderOf(a);
-  const res = d.result || autoResult(d);
+  const res = d.result || autoResult(d), absent = isAbsent(d);
   const refT = t === '원장' ? '학과장' : '원장', ref = getEv(a.id, refT);
   const items = EV_ITEMS.map((nm, i) => {
     const k = 'item' + (i + 1);
     return `<div class="ev-item"><div class="t"><span>${i + 1}. ${esc(nm)}</span></div><div class="grades">${['A', 'B', 'C'].map(g =>
-      `<button type="button" class="grade g-${g} ${d[k] === g ? 'on' : ''}" ${locked ? 'disabled' : ''} onclick="setGrade('${a.id}','${k}','${g}')"><b>${g}</b><small>${EV_GRADES[g]}</small></button>`).join('')}</div></div>`;
+      `<button type="button" class="grade g-${g} ${d[k] === g ? 'on' : ''}" ${locked || absent ? 'disabled' : ''} onclick="setGrade('${a.id}','${k}','${g}')"><b>${g}</b><small>${EV_GRADES[g]}</small></button>`).join('')}</div></div>`;
   }).join('');
   const hasC = [d.item1, d.item2, d.item3].includes('C');
   const complete = d.item1 && d.item2 && d.item3;
   // 판정: C가 있으면 불합격, 없으면 합격/보류 중 선택 (학과 쪽·국제교류원 쪽 동일)
   const opts = hasC ? ['불합격'] : ['합격', '보류'];
-  const resHtml = `<div><div class="muted small" style="margin-bottom:4px">${t === '원장' ? '종합 판정' : '판정'} ${complete ? '' : '(3개 항목 평가 후 선택)'}</div><div style="display:flex;gap:6px">${complete ? opts.map(r =>
-      `<button type="button" class="res-btn r-${r} ${res === r ? 'on' : ''}" ${locked ? 'disabled' : ''} onclick="setResult('${a.id}','${r}')">${r}</button>`).join('') : '<span class="muted">-</span>'}</div></div>`;
+  const absBtn = `<button type="button" class="res-btn r-absent ${absent ? 'on' : ''}" ${locked ? 'disabled' : ''} onclick="setAbsent('${a.id}')" title="${absent ? '다시 누르면 불참 표시를 취소합니다' : '면접에 오지 않은 경우 항목 평가 없이 면접불참으로 제출합니다'}">${ABSENT}</button>`;
+  const resHtml = `<div><div class="muted small" style="margin-bottom:4px">${t === '원장' ? '종합 판정' : '판정'} ${complete || absent ? '' : '(3개 항목 평가 후 선택)'}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${absent ? '' : complete ? opts.map(r =>
+      `<button type="button" class="res-btn r-${r} ${res === r ? 'on' : ''}" ${locked ? 'disabled' : ''} onclick="setResult('${a.id}','${r}')">${r}</button>`).join('') : '<span class="muted">-</span>'}${absBtn}</div></div>`;
   return `<div class="ev-card ${e.submitted ? 'done' : ''}" id="ev-${a.id}"><div class="ev-row">${avatarHtml(a, 'ev-photo')}<div class="ev-main"><h3>${o != null ? `<span class="rno">${o}번</span> ` : ''}${esc(a.name_ko)} <span class="muted small">${esc(a.name_en)} · ${esc(a.receipt_no)}</span>${transferBadges(a)}${docMissBadge(a)}
     ${e.submitted ? '<span class="pill s-pass">제출 완료</span>' : '<span class="pill s-fix">작성 중</span>'}${e.submitted && signImg(e, '26px') ? ` <span class="sign-mini">${signImg(e, '26px')}</span>` : ''}</h3>
    <div class="muted small">${esc(deptName(a.department_id))} · ${esc(a.nationality)}${langLabel(a) ? ' · ' + langLabel(a) : ''}${a.high_school ? ' · ' + esc(a.high_school) : ''}${a.prev_university ? ' · ' + esc(a.prev_university) : ''}${a.status !== '면접심사' ? ` · 현재 상태: ${esc(a.status)}` : ''} ${ivWhen(a)}</div></div></div>
@@ -189,9 +201,9 @@ async function saveEval(id, submit, signature) {
   const t = myTypeFor(S.apps.find(x => x.id === id)); if (!t) { toast('이 지원자는 내가 맡은 평가 대상이 아닙니다.', 'err'); return false; }
   const d = draftOf(id);
   const ta = $('#evc-' + id); if (ta) d.comment = ta.value;
-  const complete = d.item1 && d.item2 && d.item3;
+  const complete = (d.item1 && d.item2 && d.item3) || isAbsent(d);
   if (submit) {
-    if (!complete) { toast('3개 항목을 모두 평가해야 제출할 수 있습니다.', 'err'); return; }
+    if (!complete) { toast('3개 항목을 모두 평가하거나 면접불참을 선택해야 제출할 수 있습니다.', 'err'); return; }
     if (!signature) { openSignPad(id); return; }
   }
   await evFlushAuto();
@@ -205,8 +217,9 @@ async function saveEval(id, submit, signature) {
 }
 /* 평가 1건 저장 (화면 갱신 없음). 실패하면 오류 문구, 성공하면 '' */
 async function writeEval(id, t, d, submit, signature, keepDraft) {
-  const complete = d.item1 && d.item2 && d.item3;
-  const row = { item1: d.item1 || null, item2: d.item2 || null, item3: d.item3 || null, comment: (d.comment || '').trim() || null, result: complete ? (d.result || autoResult(d)) : null };
+  const complete = d.item1 && d.item2 && d.item3, absent = isAbsent(d);
+  const row = absent ? { item1: null, item2: null, item3: null, comment: (d.comment || '').trim() || null, result: ABSENT }
+    : { item1: d.item1 || null, item2: d.item2 || null, item3: d.item3 || null, comment: (d.comment || '').trim() || null, result: complete ? (d.result || autoResult(d)) : null };
   if (submit) { row.submitted = true; row.submitted_at = new Date().toISOString(); if (signature) row.signature = signature; }
   // 누가 평가했는지 기록 (면접위원 배정 SQL을 적용한 뒤부터)
   if (S.panelReady) { row.evaluator_id = S.user.id; row.evaluator_name = S.profile.display_name || null; }
@@ -229,14 +242,14 @@ function openEvalCards() {
     const e = getEv(a.id, t); return !(e && e.submitted);
   });
 }
-const draftDone = id => { const d = draftOf(id); return !!(d.item1 && d.item2 && d.item3); };
+const draftDone = id => { const d = draftOf(id); return !!(d.item1 && d.item2 && d.item3) || isAbsent(d); };
 function syncEvalComments() {
   openEvalCards().forEach(a => { const ta = $('#evc-' + a.id); if (ta) draftOf(a.id).comment = ta.value; });
 }
 function evalBatchBar() {
   const open = openEvalCards(); if (!open.length) return '';
   const ready = open.filter(a => draftDone(a.id)).length;
-  return `<div class="ev-batch"><div><b>미제출 ${open.length}명</b> <span class="muted small">· 3개 항목 입력 완료 ${ready}명${ready < open.length ? ` · 미완료 ${open.length - ready}명` : ''}</span></div>
+  return `<div class="ev-batch"><div><b>미제출 ${open.length}명</b> <span class="muted small">· 입력 완료(면접불참 포함) ${ready}명${ready < open.length ? ` · 미완료 ${open.length - ready}명` : ''}</span></div>
    <span class="sp"></span>
    <button class="btn" onclick="saveAllEvals()">전체 임시저장</button>
    <button class="btn pri" ${ready ? '' : 'disabled'} onclick="openSignPad('*')">한 번에 서명하고 제출 (${ready}명)</button></div>`;
@@ -306,17 +319,17 @@ function openSignPad(id) {
     const a = S.apps.find(x => x.id === id), d = draftOf(id);
     const res = d.result || autoResult(d);
     head = mHead(`평가 제출 · ${who} 서명`, `${esc(a.name_ko)} · ${esc(a.receipt_no)}`);
-    info = `<div class="kv" style="margin-bottom:10px">${EV_ITEMS.map((nm, i) => `<div><span>${esc(nm)}</span><b>${esc(d['item' + (i + 1)])} ${esc(EV_GRADES[d['item' + (i + 1)]] || '')}</b></div>`).join('')}<div><span>판정</span><b>${esc(res)}</b></div></div>`;
+    info = `<div class="kv" style="margin-bottom:10px">${isAbsent(d) ? '' : EV_ITEMS.map((nm, i) => `<div><span>${esc(nm)}</span><b>${esc(d['item' + (i + 1)])} ${esc(EV_GRADES[d['item' + (i + 1)]] || '')}</b></div>`).join('')}<div><span>판정</span><b>${esc(res)}</b></div></div>`;
     warn = t === '원장' && S.role === 'director' ? '제출 후에도 면접심사 단계에서는 수정할 수 있으며, 다시 제출할 때 새로 서명합니다.' : '제출 후에는 수정할 수 없습니다.';
     okLabel = '서명하고 제출';
   } else if (batch) {
     const open = openEvalCards(), ready = open.filter(a => draftDone(a.id)), skip = open.length - ready.length;
-    if (!ready.length) { toast('3개 항목을 모두 입력한 평가가 없습니다.', 'err'); return; }
+    if (!ready.length) { toast('3개 항목을 모두 입력했거나 면접불참으로 표시한 평가가 없습니다.', 'err'); return; }
     head = mHead(`평가 ${ready.length}명 한 번에 제출 · ${who} 서명`, '아래 내용을 확인한 뒤 서명하세요');
     info = `<div class="tbl-wrap" style="margin-bottom:10px;max-height:300px;overflow:auto"><table class="tbl"><thead><tr><th>순서</th><th>성명</th><th>학과</th>${EV_ITEMS.map((_, i) => `<th>${i + 1}</th>`).join('')}<th>판정</th></tr></thead><tbody>${ready.map(a => {
       const d = draftOf(a.id), o = orderOf(a);
-      return `<tr><td>${o == null ? '' : o + '번'}</td><td>${esc(a.name_ko)}</td><td>${esc(deptName(a.department_id))}</td>${[d.item1, d.item2, d.item3].map(g => `<td><b>${esc(g)}</b></td>`).join('')}<td><b>${esc(d.result || autoResult(d))}</b></td></tr>`; }).join('')}</tbody></table></div>
-      ${skip ? `<div class="notice small" style="margin-bottom:10px">3개 항목을 다 입력하지 않은 ${skip}명은 이번 제출에서 빠집니다.</div>` : ''}`;
+      return `<tr><td>${o == null ? '' : o + '번'}</td><td>${esc(a.name_ko)}</td><td>${esc(deptName(a.department_id))}</td>${[d.item1, d.item2, d.item3].map(g => `<td><b>${esc(g || '-')}</b></td>`).join('')}<td><b>${esc(d.result || autoResult(d))}</b></td></tr>`; }).join('')}</tbody></table></div>
+      ${skip ? `<div class="notice small" style="margin-bottom:10px">3개 항목을 다 입력하지 않은(면접불참 표시도 없는) ${skip}명은 이번 제출에서 빠집니다.</div>` : ''}`;
     warn = `서명 한 번으로 위 ${ready.length}명의 평가가 모두 제출됩니다. ${t === '원장' && S.role === 'director' ? '제출 후에도 면접심사 단계에서는 총괄관리자가 제출을 취소해 수정할 수 있습니다.' : '제출 후에는 수정할 수 없습니다.'}`;
     okLabel = `서명하고 ${ready.length}명 제출`;
   } else {
@@ -547,7 +560,7 @@ function evalSheetHtml(list) {
       return rowsEv.map(([t, e], i) => `<tr>${i === 0 ? `<td ${rs} class="nw">${o == null ? '' : o}</td><td ${rs} class="nw">${esc(a.receipt_no)}<br><span class="kind ${a.admission_kind === '편입학' ? 'tr' : ''}">${esc(a.admission_kind || '')}${a.admission_kind === '편입학' && a.transfer_year ? ` ${esc(a.transfer_year)}학년` : ''}</span>${a.admission_kind === '편입학' && partnerKnown(a) ? `<br><small>${isPartner(a) ? '협약' + (partnerName(a) ? ' · ' + esc(partnerName(a)) : '') : '비협약'}</small>` : ''}</td>
         <td ${rs}>${photoUrl(a) ? `<img src="${esc(photoUrl(a))}" style="width:14mm;height:18.6mm;object-fit:cover" alt="">` : ''}</td>
         <td ${rs} class="nm">${esc(a.name_ko)}<br><small>${esc(a.name_en)}</small></td><td ${rs} class="nw">${esc(a.nationality)}</td><td ${rs} class="nw">${esc(langLabel(a, true))}</td><td ${rs} class="hs">${esc(a.high_school || '')}</td>` : ''}
-        ${showDir ? `<td class="nw">${isSplit(a, t) ? esc(whoName(a, t) || '미배정') : (t === '원장' ? '국제교류원장' : '학과장')}</td>` : ''}<td>${e ? esc(e.item1 || '') : ''}</td><td>${e ? esc(e.item2 || '') : ''}</td><td>${e ? esc(e.item3 || '') : ''}</td><td class="nw">${e ? esc(e.result || '') : ''}</td>
+        ${showDir ? `<td class="nw">${isSplit(a, t) ? esc(whoName(a, t) || '미배정') : (t === '원장' ? '국제교류원장' : '학과장')}</td>` : ''}${isAbsent(e) ? `<td colspan="3" class="absent">${ABSENT}</td>` : `<td>${e ? esc(e.item1 || '') : ''}</td><td>${e ? esc(e.item2 || '') : ''}</td><td>${e ? esc(e.item3 || '') : ''}</td>`}<td class="nw">${e ? esc(e.result || '') : ''}</td>
         <td class="cmt">${e && e.comment ? esc(e.comment) : ''}</td></tr>`).join('');
     }).join('');
     // 이 장에 실제로 평가한 사람마다 서명란 하나 (같은 사람은 한 번만)
@@ -569,7 +582,7 @@ function evalSheetHtml(list) {
     <table><thead><tr><th class="nw">순서</th><th class="nw">접수번호</th><th class="nw">사진</th><th class="nm">성명</th><th class="nw">국적</th><th class="nw">어학</th><th class="hs">출신고교</th>${showDir ? '<th>평가자</th>' : ''}
       <th class="it">${esc(EV_ITEMS[0])}</th><th class="it">${esc(EV_ITEMS[1])}</th><th class="it">${esc(EV_ITEMS[2])}</th><th class="nw">판정</th><th class="cmt">평가의견</th></tr></thead>
     <tbody>${rows}</tbody></table>
-    <div style="margin-top:5mm;font-size:9pt">A: 우수(탁월) · B: 보통(적격) · C: 미흡(불합격) — C가 하나라도 있으면 불합격</div>
+    <div style="margin-top:5mm;font-size:9pt">A: 우수(탁월) · B: 보통(적격) · C: 미흡(불합격) — C가 하나라도 있으면 불합격 · 면접불참: 면접에 응시하지 않음</div>
     <div class="ev-signs">${signsFor('학과장')}${showDir ? signsFor('원장') : ''}</div></div>`;
   }).join('');
   return pages;
@@ -684,7 +697,7 @@ async function evAutoSave(id) {
   if (!t || !d) return;
   const e = getEv(id, t);
   if (e && e.submitted) return;
-  if (e ? evSame(d, e) : !(d.item1 || d.item2 || d.item3 || (d.comment || '').trim())) return;
+  if (e ? evSame(d, e) : !(d.item1 || d.item2 || d.item3 || isAbsent(d) || (d.comment || '').trim())) return;
   evBusy[id] = true; evSavedAt[id] = 'saving'; evShowSaved(id);
   const err = await writeEval(id, t, { ...d }, false, null, true);
   evBusy[id] = false; evSavedAt[id] = err ? 'err' : new Date(); evShowSaved(id);
@@ -705,15 +718,15 @@ window.addEventListener('beforeunload', e => { if (Object.keys(evTimers).length 
 function evalStatsHtml() {
   const list = evalTargets(true); if (!list.length) return '<div id="ev-stats"></div>';
   const side = S.role === 'dept' ? '학과장' : '원장';
-  const c = { 합격: 0, 불합격: 0, 보류: 0, 미평가: 0 }; let sub = 0;
+  const c = { 합격: 0, 불합격: 0, 보류: 0, 면접불참: 0, 미평가: 0 }; let sub = 0;
   list.forEach(a => {
     const e = getEv(a.id, side), d = myTypeFor(a) === side ? S.evalDraft[a.id] : null;
-    const r = d ? (d.item1 && d.item2 && d.item3 ? d.result || autoResult(d) : '') : (e && e.result) || '';
+    const r = d ? (isAbsent(d) ? ABSENT : d.item1 && d.item2 && d.item3 ? d.result || autoResult(d) : '') : (e && e.result) || '';
     c[c[r] != null && r !== '미평가' ? r : '미평가']++;
     if (e && e.submitted) sub++;
   });
   const chip = (k, cls) => `<div class="ev-stat ${cls}"><span>${k}</span><b>${c[k]}</b></div>`;
-  return `<div id="ev-stats" class="ev-stats">${chip('합격', 'pass')}${chip('불합격', 'fail')}${chip('보류', 'hold')}${chip('미평가', 'none')}
+  return `<div id="ev-stats" class="ev-stats">${chip('합격', 'pass')}${chip('불합격', 'fail')}${chip('보류', 'hold')}${chip('면접불참', 'absent')}${chip('미평가', 'none')}
    <div class="ev-stat-note"><b>${side === '원장' ? '국제교류원 판정' : '학과 판정'} 기준</b><br>전체 ${list.length}명 · 제출 완료 ${sub}명<br><span class="muted">작성 중인 판정 포함 · 20초마다 자동 갱신</span></div></div>`;
 }
 function updateEvalStats() {
