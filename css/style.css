@@ -193,6 +193,7 @@ table.tbl.list{min-width:1000px}
 .res-btn.on.r-합격{background:#059669;color:#fff;border-color:#059669}
 .res-btn.on.r-불합격{background:#dc2626;color:#fff;border-color:#dc2626}
 .res-btn.on.r-보류{background:#d97706;color:#fff;border-color:#d97706}
+.res-btn.r-absent{color:#475569}.res-btn.on.r-absent{background:#475569;color:#fff;border-color:#475569}
 
 /* toast */
 #toast{position:fixed;right:18px;bottom:18px;display:grid;gap:8px;z-index:200}
@@ -243,6 +244,7 @@ table.tbl.list{min-width:1000px}
 .ev-sheet{display:flex;flex-direction:column;height:auto;min-height:296mm;overflow:visible;box-sizing:border-box}
 .ev-sheet table{font-size:8.5pt}.ev-sheet th,.ev-sheet td{padding:1.6mm 1.4mm}
 .ev-sheet .nw{white-space:nowrap}
+.ev-sheet td.absent{font-weight:700;letter-spacing:.3em}
 .ev-sheet td.cmt{text-align:left;width:40mm;min-width:38mm;font-size:8.5pt;white-space:pre-wrap;word-break:keep-all}
 .ev-sheet th.cmt{width:40mm}
 .ev-signs{margin-top:auto;padding-top:8mm;display:grid;gap:4mm}
@@ -490,6 +492,7 @@ button.mail-chk{cursor:pointer}
 .ev-stat.pass{border-color:#a7e3c0;background:#effbf4}.ev-stat.pass b{color:#15803d}
 .ev-stat.fail{border-color:#f3b4ab;background:#fff3f1}.ev-stat.fail b{color:#c0392b}
 .ev-stat.hold{border-color:#f5d48a;background:#fffaeb}.ev-stat.hold b{color:#b45309}
+.ev-stat.absent{border-color:#cbd5e1;background:#f1f5f9}.ev-stat.absent b{color:#475569}
 .ev-stat.none b{color:var(--mute)}
 .ev-stat-note{font-size:12px;line-height:1.5;align-self:center;padding-left:4px}
 @media print{.ev-stats{display:none}}
