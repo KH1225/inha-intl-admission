@@ -73,6 +73,7 @@ function roleNotice() {
 }
 function listButtons() {
   const b = [];
+  b.push(`<button class="btn ok" onclick="openPassMatrix()">합격자 현황 (학과·국적별)</button>`);
   b.push(`<button class="btn pur" onclick="switchTab('eval')">면접평가표 (전체 평가)</button>`);
   if (can.admin()) b.push(`<button class="btn blue" onclick="openOrderModal()">면접 순서 지정</button>`);
   if (can.edit()) b.push(`<button class="btn blue" onclick="openMailModal()">안내 메일 발송</button>`);
@@ -334,6 +335,77 @@ async function changeStatus(id, el) {
   renderShell();
   window.scrollTo(0, y);
   toast(`${a.name_ko}: ${to} 처리되었습니다.`);
+}
+
+/* ---------- 합격자 현황 (2026-12-04) ----------
+   최종합격 + 등록완료를 합격자로 보고, 학과 × 국적 인원표와 학과별 명단(성명·국적·장학금·등록 여부)을 보여 줍니다.
+   학과장은 원래 보이는 소속 학과 지원자만 나옵니다. */
+const PASS_STATUSES = ['최종합격', '등록완료'];
+const passApps = () => S.apps.filter(a => PASS_STATUSES.includes(a.status) && !(typeof isSample === 'function' && isSample(a)));
+const passNat = a => a.nationality || '미상';
+const passSchol = a => a.scholarship_type ? `${a.scholarship_type}${a.scholarship_pct ? ` ${Number(a.scholarship_pct)}%` : ''}` : '없음';
+const passReg = a => (a.status === '등록완료' ? '등록완료' : '미등록');
+function passData() {
+  const list = passApps();
+  const natN = {}; list.forEach(a => { natN[passNat(a)] = (natN[passNat(a)] || 0) + 1; });
+  const nats = Object.keys(natN).sort((x, y) => natN[y] - natN[x] || x.localeCompare(y, 'ko'));
+  const byDept = {}; list.forEach(a => { (byDept[a.department_id] = byDept[a.department_id] || []).push(a); });
+  const depts = Object.keys(byDept).map(id => ({ id, nm: deptName(Number(id)) || deptName(id), apps: byDept[id] }))
+    .sort((x, y) => y.apps.length - x.apps.length || x.nm.localeCompare(y.nm, 'ko'));
+  depts.forEach(d => d.apps.sort((x, y) => passNat(x).localeCompare(passNat(y), 'ko') || String(x.name_ko).localeCompare(String(y.name_ko), 'ko')));
+  return { list, nats, natN, depts };
+}
+function passTablesHtml(D, forPrint) {
+  const regN = l => l.filter(a => a.status === '등록완료').length;
+  const th = 'style="text-align:center"';
+  const matrix = `<table class="${forPrint ? 'pm-t' : 'tbl'} pm-mx" style="min-width:0;width:auto"><thead><tr><th>학과</th>${D.nats.map(n => `<th ${th}>${esc(n)}</th>`).join('')}<th ${th}>합계</th><th ${th}>등록</th></tr></thead>
+    <tbody>${D.depts.map(d => `<tr><td>${esc(d.nm)}</td>${D.nats.map(n => { const l = d.apps.filter(a => passNat(a) === n);
+      return `<td ${th} ${l.length && !forPrint ? `title="${esc(l.map(a => a.name_ko).join(', '))}"` : ''}>${l.length || (forPrint ? '' : '<span class="muted">-</span>')}</td>`; }).join('')}
+      <td ${th}><b>${d.apps.length}</b></td><td ${th}>${regN(d.apps)}</td></tr>`).join('')}
+     <tr style="font-weight:700"><td>합계</td>${D.nats.map(n => `<td ${th}>${D.natN[n]}</td>`).join('')}<td ${th}>${D.list.length}</td><td ${th}>${regN(D.list)}</td></tr></tbody></table>`;
+  const roster = D.depts.map(d => `<h4 style="margin:14px 0 6px">${esc(d.nm)} <span class="muted small">${d.apps.length}명 · 등록 ${regN(d.apps)}명</span></h4>
+    <table class="${forPrint ? 'pm-t' : 'tbl'}" style="min-width:0;width:100%"><thead><tr><th style="width:36px">NO</th><th>학과</th><th>성명</th><th>국적</th><th>장학금</th><th>등록 여부</th></tr></thead>
+    <tbody>${d.apps.map((a, i) => `<tr><td>${i + 1}</td><td>${esc(d.nm)}</td><td>${esc(a.name_ko)}${a.name_en ? ` <span class="muted small">${esc(a.name_en)}</span>` : ''}</td><td>${esc(passNat(a))}</td><td>${esc(passSchol(a))}</td>
+      <td>${a.status === '등록완료' ? '<b style="color:var(--ok,#059669)">등록완료</b>' : '미등록'}</td></tr>`).join('')}</tbody></table>`).join('');
+  return { matrix, roster };
+}
+function openPassMatrix() {
+  const D = passData();
+  if (!D.list.length) { toast('아직 합격자(최종합격·등록완료)가 없습니다.', 'err'); return; }
+  const T = passTablesHtml(D, false);
+  openModal(`${mHead('합격자 현황', `${esc(S.term.name)} · 최종합격 + 등록완료 ${D.list.length}명${S.role === 'dept' ? ' · ' + esc(scopeLabel()) : ''}`)}
+   <div class="m-body">
+    <h3 style="margin:0 0 6px">학과 × 국적 <small class="muted">숫자에 마우스를 올리면 이름이 보입니다</small></h3>
+    <div class="tbl-wrap">${T.matrix}</div>
+    <h3 style="margin:18px 0 0">학과별 명단</h3>${T.roster}</div>
+   <div class="m-foot"><button class="btn" onclick="closeModal(this.closest('.backdrop'))">닫기</button>
+    <button class="btn" onclick="exportPassCsv()">엑셀(CSV) 내려받기</button><button class="btn pri" onclick="printPassList()">인쇄</button></div>`, { wide: true });
+}
+function printPassList() {
+  const D = passData(), T = passTablesHtml(D, true);
+  const css = `<style>.pm-doc{padding:14mm 12mm;font-family:"Pretendard","Noto Sans KR","Malgun Gothic",sans-serif;color:#111;font-size:10pt}
+    .pm-doc h2{text-align:center;margin:0 0 2mm}.pm-doc .sub{text-align:center;color:#555;margin-bottom:6mm}.pm-doc h3{margin:6mm 0 2mm}
+    .pm-t{border-collapse:collapse;margin-bottom:2mm}.pm-t th,.pm-t td{border:1px solid #999;padding:1.4mm 2.4mm;font-size:9.5pt}.pm-t th{background:#f1f5f9}
+    .pm-doc .muted{color:#666}.pm-doc .small{font-size:8.5pt}.pm-doc tr{page-break-inside:avoid}</style>`;
+  printHtml(`${css}<div class="pm-doc"><h2>외국인 특별전형 합격자 현황</h2><div class="sub">${esc(S.term.name)} · 최종합격 + 등록완료 ${D.list.length}명 · ${todayYMD()} 기준</div>
+    <h3>학과 × 국적</h3>${T.matrix}<h3>학과별 명단</h3>${T.roster}</div>`, { mark: false });
+  if (typeof logAccess === 'function') logAccess('합격자 현황 인쇄', D.list.map(a => a.id), `${D.list.length}명`);
+}
+function exportPassCsv() {
+  const D = passData();
+  const cell = v => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? '"' + s.replace(/"/g, '""').replace(/^([=+\-@])/, "'$1") + '"' : s; };
+  const rows = [[typeof privMarkText === 'function' ? privMarkText() : '개인정보 포함 · 외부 반출 금지'], [], ['[학과 × 국적]'], ['학과', ...D.nats, '합계', '등록']];
+  D.depts.forEach(d => rows.push([d.nm, ...D.nats.map(n => d.apps.filter(a => passNat(a) === n).length || ''), d.apps.length, d.apps.filter(a => a.status === '등록완료').length]));
+  rows.push(['합계', ...D.nats.map(n => D.natN[n]), D.list.length, D.list.filter(a => a.status === '등록완료').length], [], ['[합격자 명단]'],
+    ['NO', '학과', '성명', '영문성명', '국적', '장학금', '감면액', '등록 여부']);
+  let no = 0;
+  D.depts.forEach(d => d.apps.forEach(a => rows.push([++no, d.nm, a.name_ko, a.name_en, passNat(a), passSchol(a), a.scholarship_amount || '', passReg(a)])));
+  const csv = '﻿' + rows.map(r => r.map(cell).join(',')).join('\r\n');
+  if (typeof logAccess === 'function') logAccess('합격자 현황 내려받기', D.list.map(a => a.id), `${D.list.length}명`);
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const l = document.createElement('a'); l.href = url; l.download = `합격자현황_${S.term.name}_${todayYMD()}.csv`; l.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast(`합격자 ${D.list.length}명을 내보냈습니다. 개인정보가 들어 있으니 안전하게 보관하세요.`);
 }
 
 /* ---------- CSV ---------- */
