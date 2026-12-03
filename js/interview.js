@@ -153,7 +153,7 @@ function evalCardView(a) {
    <div class="muted small">${esc(deptName(a.department_id))} · ${esc(a.nationality)}${langLabel(a) ? ' · ' + langLabel(a) : ''} ${ivWhen(a)}</div>
    
    <div class="kv" style="margin-top:8px"><div><span>${esc(whoLabel(a, '원장'))}</span><b>${evBadge(e1)} ${e1 && e1.submitted ? signImg(e1, '22px') : ''}</b></div><div><span>${esc(whoLabel(a, '학과장'))}</span><b>${evBadge(e2)} ${e2 && e2.submitted ? signImg(e2, '22px') : ''}</b></div></div>
-   ${deptFailed(a) && !(e1 && e1.result === '불합격') ? `<div class="warn small" style="margin-top:6px">최종 판정: <b>불합격</b> — 학과 쪽이 불합격이라 국제교류원 판정과 상관없이 불합격입니다.</div>` : ''}
+   ${deptFailed(a) && !(e1 && e1.result === '불합격') ? `<div class="warn small" style="margin-top:6px">최종 판정: <b>불합격</b></div>` : ''}
    ${e1 && e1.comment ? `<div class="muted small" style="margin-top:6px">${isSplit(a, '원장') ? '국제교류원' : '원장'} 의견: ${esc(e1.comment)}</div>` : ''}
    ${can.admin() && (e1 && e1.submitted || e2 && e2.submitted) ? `<div style="margin-top:8px">
      ${e2 && e2.submitted ? `<button class="btn sm" onclick="cancelSubmit('${a.id}','학과장')">학과장 제출 취소</button>` : ''}

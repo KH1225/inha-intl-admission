@@ -225,9 +225,17 @@ function filteredApps() {
 }
 
 /* ---------- 표 ---------- */
+/* 면접평가표 제출 확인 (2026-12-03): 면접심사 중인 지원자는 학과 쪽·국제교류원 쪽 평가표가 모두 제출돼야
+   최종합격/불합격으로 바꿀 수 있습니다. (면접불참으로 제출한 것도 제출로 봅니다) */
+const RESULT_STATUSES = ['최종합격', '불합격'];
+const evalSubmitted = (a, t) => !!(S.evals && S.evals[a.id + '|' + t] && S.evals[a.id + '|' + t].submitted);
+function evalMissing(a) {
+  if (a.status !== '면접심사') return [];
+  return ['학과장', '원장'].filter(t => !evalSubmitted(a, t)).map(t => (t === '학과장' ? '학과' : '국제교류원'));
+}
 function statusOptions(a) {
   const cur = a.status;
-  if (can.admin()) return { opts: STATUSES, disabled: false };
+  if (can.admin()) return { opts: STATUSES, disabled: false, blocked: evalMissing(a).length ? RESULT_STATUSES : [] };
   if (S.role === 'staff') {
     if (cur === '불합격' || cur === '등록완료' || cur === '접수취소') return { opts: [cur], disabled: true };
     if (cur === '최종합격') return { opts: ['최종합격', '등록완료'], disabled: false };
@@ -238,7 +246,10 @@ function statusOptions(a) {
 function statusCell(a) {
   if (!can.edit()) return `<span class="pill ${STATUS_CLS[a.status]}">${esc(a.status)}</span>`;
   const so = statusOptions(a);
-  return `<select class="st ${STATUS_CLS[a.status]}" ${so.disabled ? 'disabled' : ''} onchange="changeStatus('${a.id}',this)">${so.opts.map(s => opt(s, s, a.status)).join('')}</select>`;
+  const blocked = so.blocked || [];
+  const tip = blocked.length ? ` title="면접평가표 미제출(${esc(evalMissing(a).join('·'))}) — 제출 전에는 최종합격/불합격으로 바꿀 수 없습니다"` : '';
+  return `<select class="st ${STATUS_CLS[a.status]}" ${so.disabled ? 'disabled' : ''}${tip} onchange="changeStatus('${a.id}',this)">${so.opts.map(s => blocked.includes(s)
+    ? `<option value="${esc(s)}" disabled>${esc(s)} (평가표 미제출)</option>` : opt(s, s, a.status)).join('')}</select>`;
 }
 function rowHtml(a) {
   const full = hasFull(a);
@@ -306,6 +317,10 @@ async function changeStatus(id, el) {
   const to = el.value, from = a.status;
   if (to === from) return;
   if (to === '접수취소') { el.value = from; cancelApplication(id); return; }
+  if (RESULT_STATUSES.includes(to) && evalMissing(a).length) {
+    alert(`${a.name_ko} 지원자는 면접평가표가 아직 제출되지 않았습니다 (미제출: ${evalMissing(a).join('·')}).\n학과 쪽·국제교류원 쪽 평가표가 모두 제출된 뒤에 '${to}'(으)로 바꿀 수 있습니다.`);
+    el.value = from; return;
+  }
   if (to === '최종합격' && langReq(a).need && !confirm(`⚠ ${a.name_ko} 지원자는 한국어능력 요건을 아직 채우지 못했습니다.\n${langReq(a).reason}\n\n조선기계공학과 TOPIK 2급, 그 외 학과 TOPIK 3급 이상(또는 사회통합 ${LANG_KIIP_MIN}단계 이상) 성적표를 제출해야 최종합격입니다.\n그래도 최종합격 처리할까요?`)) { el.value = from; return; }
   if (to === '최종합격' && typeof deptFailed === 'function' && deptFailed(a) && !confirm(`⚠ ${a.name_ko} 지원자는 학과 면접 판정이 '불합격'입니다.\n학과 쪽이 불합격이면 국제교류원 판정과 상관없이 최종 불합격입니다.\n\n그래도 최종합격 처리할까요?`)) { el.value = from; return; }
   if ((to === '최종합격' || to === '불합격') && !confirm(`${a.name_ko} 지원자를 '${to}' 처리합니다. 계속할까요?`)) { el.value = from; return; }

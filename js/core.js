@@ -265,20 +265,39 @@ async function loadAux() {
   }
 }
 /* ---------- 지원자 사진 ---------- */
+/* 사진 주소는 1시간짜리 임시 주소입니다 (2026-12-03 수정)
+   창을 오래 열어 두면 주소가 만료돼 사진이 깨지므로, 50분마다 새 주소를 받고
+   사진을 못 불러오면 그 자리에서 새 주소를 받아 다시 보여 줍니다. */
+const PHOTO_TTL = 3600, PHOTO_RENEW_MS = 50 * 60 * 1000;
+let photoTimer = null, photoJob = null;
 async function loadPhotos() {
-  S.photos = {};
+  const next = {};
   const paths = S.apps.map(a => a.photo_path).filter(Boolean);
   for (const part of chunk(paths, 100)) {
     try {
-      const { data } = await sb.storage.from('photos').createSignedUrls(part, 3600);
-      (data || []).forEach(r => { if (r.signedUrl) S.photos[r.path] = r.signedUrl; });
+      const { data } = await sb.storage.from('photos').createSignedUrls(part, PHOTO_TTL);
+      (data || []).forEach(r => { if (r.signedUrl) next[r.path] = r.signedUrl; });
     } catch (e) { /* 사진을 못 불러와도 화면은 계속 보여 줍니다 */ }
   }
+  S.photos = next;
+  if (!photoTimer) photoTimer = setInterval(refreshPhotos, PHOTO_RENEW_MS);
+}
+/* 새 주소를 받아 지금 화면의 사진을 바꿔 끼웁니다 (여러 장이 동시에 실패해도 한 번만 요청) */
+async function refreshPhotos() {
+  if (!photoJob) photoJob = loadPhotos().finally(() => { photoJob = null; });
+  await photoJob;
+  $$('img[data-photo]').forEach(img => { const u = S.photos[img.dataset.photo]; if (u && img.src !== u) img.src = u; });
+}
+/* 사진을 못 불러오면 새 주소로 한 번 더 시도하고, 그래도 안 되면 이름 첫 글자로 바꿉니다 */
+function photoErr(img) {
+  if (img.dataset.retry) { const d = document.createElement('div'); d.className = img.className.replace(/\bph\b/, '').trim(); d.textContent = img.dataset.ini || ''; img.replaceWith(d); return; }
+  img.dataset.retry = '1';
+  refreshPhotos();
 }
 const photoUrl = a => (a && a.photo_path && S.photos && S.photos[a.photo_path]) || '';
 function avatarHtml(a, cls) {
-  const u = photoUrl(a);
-  return u ? `<img class="${cls || 'av'} ph" src="${esc(u)}" alt="" loading="lazy">` : `<div class="${cls || 'av'}">${esc((a.name_ko || '?').charAt(0))}</div>`;
+  const u = photoUrl(a), ini = esc((a.name_ko || '?').charAt(0));
+  return u ? `<img class="${cls || 'av'} ph" src="${esc(u)}" data-photo="${esc(a.photo_path)}" data-ini="${ini}" alt="" loading="lazy" onerror="photoErr(this)">` : `<div class="${cls || 'av'}">${ini}</div>`;
 }
 /* 사진을 가로 480 x 세로 640 이내 JPG로 줄입니다 (용량 약 50~100KB) */
 function resizePhoto(file) {
