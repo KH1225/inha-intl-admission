@@ -271,13 +271,19 @@ async function crPersist(id, extra, quiet) {
   const { review, courses } = crRead(id);
   if (courses.some(c => c.credits != null && !(c.credits >= 0))) { if (!quiet) toast('학점은 0 이상의 숫자로 입력하세요.', 'err'); return false; }
   const row = { ...review, ...(extra || {}) };
-  const r1 = await sb.from('credit_reviews').upsert(row, { onConflict: 'applicant_id' });
+  // 학과장은 '제출 전'에만 과목을 고칠 수 있으므로(DB 규칙), 사정표·과목을 먼저 저장하고
+  // 제출 표시(submitted·서명)는 맨 마지막에 붙입니다. 순서가 바뀌면 제출은 되는데 '권한 없음'이 뜹니다.
+  const r1 = await sb.from('credit_reviews').upsert(extra ? review : row, { onConflict: 'applicant_id' });
   if (r1.error) { toast('저장 실패: ' + errMsg(r1.error), 'err'); return false; }
   const r2 = await sb.from('credit_review_courses').delete().eq('applicant_id', id);
   if (r2.error) { toast('과목 저장 실패: ' + errMsg(r2.error), 'err'); return false; }
   if (courses.length) {
     const r3 = await sb.from('credit_review_courses').insert(courses);
     if (r3.error) { toast('과목 저장 실패: ' + errMsg(r3.error), 'err'); return false; }
+  }
+  if (extra) {
+    const r4 = await sb.from('credit_reviews').update(extra).eq('applicant_id', id);
+    if (r4.error) { toast('제출 실패: ' + errMsg(r4.error), 'err'); return false; }
   }
   S.credit[id] = { ...(S.credit[id] || {}), ...row };
   S.creditCourses[id] = courses;
