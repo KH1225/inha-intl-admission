@@ -471,12 +471,13 @@ function zoomVars(a, zoom, zoomByDept, zoomMeta) {
 }
 
 /* ---------- 미리보기 (서버와 같은 규칙) ---------- */
+const mailBadDt = iso => isNaN(new Date(iso).getTime());
 function mailDtKo(iso) {
-  if (!iso) return '추후 안내';
+  if (!iso || mailBadDt(iso)) return '추후 안내';
   const p = Object.fromEntries(new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(iso)).map(x => [x.type, x.value]));
   return `${p.year}년 ${p.month}월 ${p.day}일(${p.weekday}) ${p.hour}:${p.minute}`;
 }
-const mailDtEn = iso => (iso ? new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', weekday: 'short', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso)) + ' (KST, UTC+9)' : 'To be announced');
+const mailDtEn = iso => (iso && !mailBadDt(iso) ? new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', weekday: 'short', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso)) + ' (KST, UTC+9)' : 'To be announced');
 function mailDKo(ymd) {
   const m = String(ymd || '').match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return '추후 안내';
   return `${m[1]}년 ${+m[2]}월 ${+m[3]}일(${'일월화수목금토'[new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay()]})`;
@@ -520,12 +521,18 @@ function mailVars(a, f) {
 const mailFill = (tpl, v) => tpl.replace(/\{([^{}]+)\}/g, (m, k) => (k in v ? v[k] : m)).replace(/\n{3,}/g, '\n\n');
 function mailPreview() {
   const box = $('#ml-pv'); if (!box) return;
-  const ids = mailChecked(), a = S.apps.find(x => x.id === ids[0]) || mailTargets()[0];
-  if (!a) { box.innerHTML = '<span class="muted">받는 사람이 없습니다.</span>'; $('#ml-pv-who').textContent = ''; return; }
-  const f = mailForm(), v = mailVars(a, f);
-  $('#ml-pv-who').textContent = `${a.name_ko} (${a.receipt_no}) 기준`;
-  const html = esc(mailFill(f.body, v)).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g, '<br>');
-  box.innerHTML = `<div class="mail-pv-subj">${esc(mailFill(f.subject, v))}</div><div>${html}</div>`;
+  // 미리보기에서 오류가 나도 칸이 빈 채로 남지 않도록, 오류 내용을 보여 줍니다
+  try {
+    const ids = mailChecked(), a = S.apps.find(x => String(x.id) === String(ids[0])) || mailTargets()[0];
+    if (!a) { box.innerHTML = '<span class="muted">받는 사람이 없습니다.</span>'; $('#ml-pv-who').textContent = ''; return; }
+    const f = mailForm(), v = mailVars(a, f);
+    $('#ml-pv-who').textContent = `${a.name_ko} (${a.receipt_no}) 기준`;
+    const html = esc(mailFill(f.body, v)).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g, '<br>');
+    box.innerHTML = `<div class="mail-pv-subj">${esc(mailFill(f.subject, v))}</div><div>${html}</div>`;
+  } catch (e) {
+    console.error('mailPreview', e);
+    box.innerHTML = `<span style="color:var(--bad)">미리보기를 만들지 못했습니다: ${esc(e && e.message || e)}</span>`;
+  }
 }
 
 /* ---------- 발송 ---------- */
