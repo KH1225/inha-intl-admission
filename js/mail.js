@@ -91,18 +91,22 @@ ${MAIL_CONTACT_EN}`
 - SWIFT 코드: {SWIFT}
 - 주소: {은행주소}
 
+[유학비자(D-2) 발급이 필요한 경우]
+- 예금잔고증명서 원본 제출기한: 2026년 12월 14일(월) ~ 12월 24일(목)
+- 표준입학허가서 발급: 2026년 12월 28일(월)부터 가능
+※ 표준입학허가서 발급을 위해 재정능력 입증서류(예금잔고증명서) 원본을 반드시 기한 내에 제출해 주세요.
+
 [유의사항]
 - 송금인(Sender) 란에 지원자의 영문 성명을 정확히 기재해 주세요.
 - 송금 수수료는 송금인이 부담하며, 학교에서 수령하는 금액이 납부할 금액과 일치해야 합니다.
 - 해외 송금으로 인하여 차액 발생시, 초과 송금한 경우에는 입학 후 환불해 드리고, 부족 송금한 경우에는 입학 전 오리엔테이션 당일에 현금 납부해 주셔야 합니다.
-- 유학(D-2) 비자가 필요한 경우 표준입학허가서 발급을 위해 재정능력 입증서류(잔고증명서) 원본을 기한 내에 제출해야 합니다.
 - 기간 내에 납부하지 않으면 합격이 취소될 수 있습니다.
 
 ${MAIL_CONTACT_KO}${MAIL_SEP}Dear {영문이름},
 
 This is the International Affairs Team of Inha Technical College.
 Congratulations! You have been admitted to Inha Technical College ({학기}).
-Please check the attached Certificate of Admission and tuition invoice, and complete your registration by paying the tuition within the payment period below.
+Please check the attached Letter of Acceptance and tuition invoice, and complete your registration by paying the tuition within the payment period below.
 
 ■ Application No.: {접수번호}
 ■ Department: {학과}
@@ -119,11 +123,15 @@ Please check the attached Certificate of Admission and tuition invoice, and comp
 - SWIFT Code: {SWIFT}
 - Address: {은행주소}
 
+[If You Need a Student (D-2) Visa]
+- Original bank balance certificate submission: December 14 (Mon) – December 24 (Thu), 2026
+- Standard Certificate of Admission issuance: available from December 28 (Mon), 2026
+※ The original bank balance certificate (proof of financial ability) must be submitted within the deadline to receive your Standard Certificate of Admission.
+
 [Notes]
 - Please write your full English name in the sender field.
 - Bank charges are borne by the sender; the amount received by the college must equal the amount due.
 - If the amount received differs due to overseas remittance, any overpayment will be refunded after admission, and any shortfall must be paid in cash on the day of the orientation before admission.
-- If you need a student (D-2) visa, please submit the original bank balance certificate for your Certificate of Admission.
 - Admission may be cancelled if the tuition is not paid within the period.
 
 ${MAIL_CONTACT_EN}`
@@ -314,9 +322,25 @@ const MAIL_UPGRADES = [
   ['■ Entrance Date: {입학일_영문}\n\nThe orientation covers', '■ Entrance Date: {입학일_영문}\n\n{납부비용_영문}\n\nThe orientation covers'],
   ['Please check the attached tuition invoice and complete', 'Please check the attached Certificate of Admission and tuition invoice, and complete'],
   ['현재 신청 여부가 본인의 희망과 다르거나 변경을 원하면, 신청 마감일까지 국제교류팀으로 알려 주세요.\n기숙사 배정은 신청 인원에 따라 달라질 수 있습니다.', '신청 마감일 이후에는 기숙사 배정이 어렵습니다. 반드시 신청 마감일({신청마감})까지 메일을 회신해 주세요.'],
+  ['Please check the attached Certificate of Admission and tuition invoice, and complete', 'Please check the attached Letter of Acceptance and tuition invoice, and complete'],
   ['If your current status is not what you want, or if you wish to change it, please contact the International Affairs Team by the application deadline.\nRoom assignment may vary depending on the number of applicants.', 'Dormitory placement is difficult after the application deadline. Please be sure to reply to this email by the deadline ({신청마감}).']
 ];
-function mailUpgrade(t) { return typeof t === 'string' ? MAIL_UPGRADES.reduce((x, [o, n]) => x.split(o).join(n), t) : t; }
+/* 유학비자(D-2) 일정 안내: 예전 유의사항 한 줄을 지우고 [유의사항]/[Notes] 앞에 일정 블록을 넣습니다 (이미 있으면 그대로) */
+const MAIL_D2_KO = `[유학비자(D-2) 발급이 필요한 경우]
+- 예금잔고증명서 원본 제출기한: 2026년 12월 14일(월) ~ 12월 24일(목)
+- 표준입학허가서 발급: 2026년 12월 28일(월)부터 가능
+※ 표준입학허가서 발급을 위해 재정능력 입증서류(예금잔고증명서) 원본을 반드시 기한 내에 제출해 주세요.`;
+const MAIL_D2_EN = `[If You Need a Student (D-2) Visa]
+- Original bank balance certificate submission: December 14 (Mon) – December 24 (Thu), 2026
+- Standard Certificate of Admission issuance: available from December 28 (Mon), 2026
+※ The original bank balance certificate (proof of financial ability) must be submitted within the deadline to receive your Standard Certificate of Admission.`;
+function mailUpgradeD2(t) {
+  const ko = '- 유학(D-2) 비자가 필요한 경우 표준입학허가서 발급을 위해 재정능력 입증서류(잔고증명서) 원본을 기한 내에 제출해야 합니다.', en = '- If you need a student (D-2) visa, please submit the original bank balance certificate for your Certificate of Admission.';
+  if (t.includes(ko)) { t = t.split(ko + '\n').join('').split(ko).join(''); if (!t.includes('[유학비자(D-2) 발급이 필요한 경우]')) t = t.replace('[유의사항]', MAIL_D2_KO + '\n\n[유의사항]'); }
+  if (t.includes(en)) { t = t.split(en + '\n').join('').split(en).join(''); if (!t.includes('[If You Need a Student (D-2) Visa]')) t = t.replace('[Notes]', MAIL_D2_EN + '\n\n[Notes]'); }
+  return t;
+}
+function mailUpgrade(t) { return typeof t === 'string' ? mailUpgradeD2(MAIL_UPGRADES.reduce((x, [o, n]) => x.split(o).join(n), t)) : t; }
 function mailSaved(k) {
   try {
     const sv = JSON.parse(localStorage.getItem(mailKey(k)) || 'null') || {};
