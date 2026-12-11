@@ -29,6 +29,9 @@ const can = {
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* 끝나지 않는 작업 때문에 화면이 '진행 중'에 멈추지 않도록: 시간 안에 안 끝나면 오류(withTimeout) 또는 그냥 진행(softWait) */
+const withTimeout = (p, ms, msg) => { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(msg)), ms); })]).finally(() => clearTimeout(t)); };
+const softWait = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
 const p2 = n => String(n).padStart(2, '0');
 const num = n => (n == null || n === '' ? '-' : Number(n).toLocaleString('ko-KR'));
 const won = n => (n == null || n === '' ? '-' : Number(n).toLocaleString('ko-KR') + '원');

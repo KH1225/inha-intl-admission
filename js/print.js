@@ -117,18 +117,22 @@ async function pdfAssetsOnce() {
   }
   return pdfAssets;
 }
-async function docPdfBase64(id, type, sample) {
-  await loadPdfLibs();
+async function docPdfBase64(id, type, sample, onStep) {
+  const step = m => { if (onStep) onStep(m); };
+  step('PDF 도구 불러오는 중');
+  await withTimeout(loadPdfLibs(), 30000, 'PDF 도구를 30초 안에 불러오지 못했습니다. 인터넷 연결을 확인하세요.');
   const a = S.apps.find(x => x.id === id);
   let docNo = '견본 SAMPLE', issueDate = todayYMD();
   if (!sample) {
-    const { data: issued, error } = await sb.rpc('issue_document', { p_applicant: id, p_type: type });
+    step('문서번호 발급 중');
+    const { data: issued, error } = await withTimeout(sb.rpc('issue_document', { p_applicant: id, p_type: type }), 30000, `${type} 문서번호 발급 응답이 없습니다.`);
     if (error) throw new Error(`${type} 발급 실패: ${errMsg(error)}`);
     const iss = Array.isArray(issued) ? issued[0] : issued;
     docNo = iss.doc_no + (iss.reissue_no ? `-R${iss.reissue_no}` : '');
     issueDate = (iss.issued_at || '').slice(0, 10) || todayYMD();
   }
-  const as = await pdfAssetsOnce();
+  step('로고·직인 불러오는 중');
+  const as = await softWait(pdfAssetsOnce(), 20000) || {};
   const issuer = docIssuer(type);
   const c = { a, t: S.term, d: S.deptMap[a.department_id] || {}, q: S.qualMap[a.qualification_code] || {}, docNo, issueDate, seal: type === '합격통지서' ? as.seal : as.sealOia, hasLogo: !!as.logo, pay: S.payments[id], issuer };
   let html = type === '등록금고지서' ? docBill(c) : type === '등록금납부확인서' ? docReceipt(c) : docNotice(c);
@@ -138,9 +142,12 @@ async function docPdfBase64(id, type, sample) {
   host.innerHTML = html;
   document.body.appendChild(host);
   try {
-    await Promise.all($$('img', host).map(im => (im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; }))));
-    if (document.fonts && document.fonts.ready) await document.fonts.ready;
-    const canvas = await window.html2canvas(host.firstElementChild, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
+    // 이미지·글꼴은 오래 기다리지 않고 진행 (휴대폰에서 끝나지 않는 경우가 있음)
+    await softWait(Promise.all($$('img', host).map(im => (im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })))), 8000);
+    if (document.fonts && document.fonts.ready) await softWait(document.fonts.ready, 3000);
+    step('PDF 그리는 중');
+    const canvas = await withTimeout(window.html2canvas(host.firstElementChild, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false }), 60000,
+      '이 기기에서 PDF를 60초 안에 만들지 못했습니다. PC에서 다시 발송해 주세요.');
     const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
     pdf.addImage(canvas.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, 210, 297);
     const b64 = pdf.output('datauristring').split(',')[1];
