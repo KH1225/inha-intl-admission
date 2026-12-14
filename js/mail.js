@@ -537,7 +537,8 @@ function mailPreview() {
 
 /* ---------- 발송 ---------- */
 async function mailInvoke(body) {
-  const { data, error } = await sb.functions.invoke(MAIL_FN, { body });
+  const { data, error } = await withTimeout(sb.functions.invoke(MAIL_FN, { body }), 120000,
+    '메일 서버가 2분 동안 응답하지 않았습니다. 실제로는 발송됐을 수 있으니, 메일 창을 다시 열어 ‘보낸 시각’을 확인한 뒤 필요하면 다시 보내세요.');
   if (error) {
     let m = error.message || String(error);
     try { const j = await error.context.json(); if (j && j.error) m = j.error; } catch (e) { /* 무시 */ }
@@ -598,20 +599,23 @@ async function mailSend(test) {
   const btns = ['#ml-go', '#ml-test'].map(s => $(s)); btns.forEach(b => { b.disabled = true; });
   const res = $('#ml-res');
   try {
-    const withAttach = async (id, sample) => {
+    const withAttach = async (id, sample, show) => {
       const a = S.apps.find(x => x.id === id), why = attach.can(a);
       if (why) throw new Error(why);
       const files = [];
       for (const x of atts) {
-        const { base64 } = await docPdfBase64(id, x.type, sample);
+        const { base64 } = await docPdfBase64(id, x.type, sample, m => show && show(`${x.label} · ${m}`));
         files.push({ filename: `${x.file}_${a.receipt_no || id}.pdf`, base64 });
       }
       return { [id]: files };
     };
     if (test) {
       const vis = $$('.ml-ck').filter(mailVisible), first = ids[0] || (vis[0] || $$('.ml-ck')[0]).dataset.id;
-      if (attach) res.innerHTML = `<div class="notice">${esc(attach.label)} PDF 만드는 중…</div>`;
-      const r = await mailInvoke({ ...req, applicant_ids: [first], test: true, ...(attach ? { attachments: await withAttach(first, true) } : {}) });
+      const show = m => { res.innerHTML = `<div class="notice">테스트 발송 · ${esc(m)}…</div>`; };
+      if (attach) show(`${attach.label} PDF 만드는 중`);
+      const tatt = attach ? await withAttach(first, true, show) : null;
+      show('메일 보내는 중');
+      const r = await mailInvoke({ ...req, applicant_ids: [first], test: true, ...(tatt ? { attachments: tatt } : {}) });
       res.innerHTML = '';
       const x = r[0] || {};
       toast(x.ok ? `테스트 메일을 ${x.to} 로 보냈습니다.` : `테스트 발송 실패: ${x.error || '알 수 없는 오류'}`, x.ok ? 'ok' : 'err');
@@ -621,10 +625,12 @@ async function mailSend(test) {
     if (attach) {
       // 첨부가 있으면 한 명씩: PDF 생성(발급 기록) → 발송
       for (const id of ids) {
-        res.innerHTML = `<div class="notice">발송 중… ${all.length}/${ids.length} (${esc(attach.label)} PDF 생성 포함)</div>`;
+        const show = m => { res.innerHTML = `<div class="notice">발송 중… ${all.length}/${ids.length} · ${esc(m)}…</div>`; };
+        show(`${attach.label} PDF 만드는 중`);
         let att;
-        try { att = await withAttach(id, false); } catch (e) { all.push({ id, ok: false, error: errMsg(e) }); continue; }
-        all.push(...await mailInvoke({ ...req, applicant_ids: [id], attachments: att }));
+        try { att = await withAttach(id, false, show); } catch (e) { all.push({ id, ok: false, error: errMsg(e) }); continue; }
+        show('메일 보내는 중');
+        try { all.push(...await mailInvoke({ ...req, applicant_ids: [id], attachments: att })); } catch (e) { all.push({ id, ok: false, error: errMsg(e) }); }
       }
     } else {
       for (const part of chunk(ids, MAIL_CHUNK)) {
