@@ -57,6 +57,7 @@ function renderDash() {
       ${filtersHtml()}
       <div class="notice">[${esc(ROLE_LABEL[S.role])}${S.role === 'dept' ? ' · ' + esc(scopeLabel()) : ' (전체 학과)'}] 권한으로 로그인되었습니다. ${roleNotice()}</div>
       <div class="list-head"><div id="resultCount" class="muted"></div><div style="display:flex;gap:8px;flex-wrap:wrap">${listButtons()}</div></div>
+      <div id="d2Strip"></div>
       <div class="tbl-wrap"><table class="tbl list"><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
       <div class="more" id="more"></div>
     </section>`;
@@ -168,8 +169,8 @@ function filtersHtml() {
     ${can.broad() ? `<select onchange="setFilter('schol',this.value)"><option value="">장학금</option><option value="__none__" ${f.schol === '__none__' ? 'selected' : ''}>장학금 없음</option>${schols.map(s => opt(s, s, f.schol)).join('')}</select>` : ''}
    </div>`;
 }
-function setFilter(k, v) { S.f[k] = v; S.f.page = 1; if (k === 'status' || k === 'lang') renderDash(); else renderTable(); }
-function cardFilter(st) { S.f.status = st; S.f.lang = ''; S.f.page = 1; renderDash(); }
+function setFilter(k, v) { S.f[k] = v; S.f.page = 1; if (k === 'status') S.f.d2 = ''; if (k === 'status' || k === 'lang') renderDash(); else renderTable(); }
+function cardFilter(st) { S.f.status = st; S.f.lang = ''; S.f.d2 = ''; S.f.page = 1; renderDash(); }
 /* 한국어성적 추가제출 카드: 누르면 해당 학생만 보기 (다시 누르면 해제) */
 function langCardHtml() {
   const n = S.apps.filter(a => langReq(a).need).length;
@@ -178,7 +179,7 @@ function langCardHtml() {
 }
 function langCardFilter() { S.f.lang = S.f.lang === 'need' ? '' : 'need'; S.f.status = ''; S.f.page = 1; renderDash(); }
 function resetFilters() {
-  S.f = { q: '', status: '', kind: '', qual: '', nat: '', dept: '', schol: '', agency: '', lang: '', route: '', emailchk: '', sortKey: S.role === 'dept' ? 'order' : 'receipt_no', sortDir: 1, page: 1, passIds: null };
+  S.f = { q: '', status: '', kind: '', qual: '', nat: '', dept: '', schol: '', agency: '', lang: '', route: '', emailchk: '', d2: '', sortKey: S.role === 'dept' ? 'order' : 'receipt_no', sortDir: 1, page: 1, passIds: null };
   renderDash();
 }
 let searchTimer = null;
@@ -210,6 +211,7 @@ function filteredApps() {
     if (f.dept && String(a.department_id) !== String(f.dept)) return false;
     if (f.route && (a.route || '개별지원') !== f.route) return false;
     if (f.emailchk && (!emailCheckTarget(a) || (f.emailchk === 'yes') !== !!a.email_verified_at)) return false;
+    if (f.d2 && d2View() && !d2Match(a, f.d2)) return false;
     if (f.agency) { if (f.agency === '__none__') { if (a.agency_id) return false; } else if (String(a.agency_id) !== String(f.agency)) return false; }
     if (f.lang) { const lr = langReq(a); if (!lr.scope || (f.lang === 'need') !== lr.need) return false; }
     if (f.schol) { if (f.schol === '__none__') { if (a.scholarship_type) return false; } else if (a.scholarship_type !== f.schol) return false; }
@@ -269,9 +271,10 @@ function rowHtml(a) {
     <td style="white-space:nowrap">${esc(a.nationality)}</td>
     <td><div class="nm nw">${esc(d.name_ko || '-')} <span class="badge kind ${a.admission_kind === '편입학' ? 'tr' : ''}">${esc(a.admission_kind === '편입학' ? '편입학' : '신입학')}</span></div>
       ${d.program_type ? `<div class="muted small">${esc(d.program_type === '전공심화' ? '전공심화과정' : d.program_type)}</div>` : ''}</td>
-    ${S.role === 'dept' ? '' : `<td><span class="ord ${ord == null ? 'none' : ''}">${ord == null ? '미지정' : ord + '번'}</span></td>`}
+    ${S.role === 'dept' || d2View() ? '' : `<td><span class="ord ${ord == null ? 'none' : ''}">${ord == null ? '미지정' : ord + '번'}</span></td>`}
     <td style="white-space:nowrap">${langLabel(a) ? `<b>${esc(langLabel(a))}</b>` : '<span class="muted">-</span>'}${can.broad() && langReq(a).need ? `<div><span class="lang-need" title="${esc(langReq(a).reason)}">성적표 추가제출 (${langReq(a).min}급↑)</span></div>` : ''}</td>
     ${can.broad() ? `<td>${dp.need ? `<div class="dots">${dots}</div><div class="dc ${dp.got >= dp.need ? 'ok' : 'no'}">${dp.got}/${dp.need} 구비${dp.got >= dp.need ? '' : ' 미비'}</div>` : '<span class="muted">-</span>'}</td>` : ''}
+    ${d2View() ? `<td>${d2CellHtml(a)}</td>` : ''}
     <td>${statusCell(a)}</td>
     <td class="muted small" style="white-space:nowrap">${fmtDate(a.created_at)}</td>
     <td><div class="acts">
@@ -300,13 +303,69 @@ async function toggleEmailVerified(id) {
   renderTable();
   toast(`${a.name_ko}: 이메일 ${on ? '확인 완료' : '확인 취소'}`);
 }
+/* ---------- D-2 비자 발급 확인 (2026-12-16) ----------
+   등록완료자 중 D-2 발급이 필요한 학생: 예금잔고증명을 받은 뒤 표준입학허가서를 발급합니다.
+   필요 여부는 '비자 종류'로 자동 판단하고(studyVisa: D-2·F-2·F-4·F-5·F-6 은 불필요), 직접 바꿀 수도 있습니다(d2_needed).
+   발급 후 비자 종류를 D-2로 고쳐도 기록이 있으면 계속 대상자로 남습니다. */
+const D2_COLS = ['d2_needed', 'd2_bank_at', 'd2_letter_at'];
+const d2On = () => !!S.hasCol && D2_COLS.every(c => S.hasCol[c]);
+const d2View = () => can.broad() && S.f.status === '등록완료';
+function d2Info(a) {
+  const v = String(a.visa_type || '').trim();
+  const auto = !!(a.d2_bank_at || a.d2_letter_at) || !studyVisa(v);
+  const need = a.d2_needed == null ? auto : !!a.d2_needed;
+  const step = !need ? 'none' : a.d2_letter_at ? 'done' : a.d2_bank_at ? 'letter' : 'bank';
+  return { v, auto, need, step, unknown: !v && a.d2_needed == null };
+}
+const D2_STEPS = [['need', 'D-2 발급 필요'], ['bank', '잔고증명 대기'], ['letter', '허가서 발급 대기'], ['done', '허가서 발급 완료'], ['unknown', '비자 미입력'], ['none', 'D-2 발급 불필요']];
+const d2Match = (a, k) => { const i = d2Info(a); return k === 'need' ? i.need : k === 'unknown' ? i.unknown : i.step === k; };
+function d2StripHtml() {
+  if (!d2View()) return '';
+  const regs = activeApps().filter(a => a.status === '등록완료');
+  if (!regs.length) return '';
+  const btns = D2_STEPS.map(([k, l]) => `<button type="button" class="d2-f ${k} ${S.f.d2 === k ? 'on' : ''}" aria-pressed="${S.f.d2 === k}" onclick="setFilter('d2','${S.f.d2 === k ? '' : k}')">${l} <b>${regs.filter(a => d2Match(a, k)).length}</b></button>`).join('');
+  return `<div class="d2-strip">${btns}</div>${d2On() ? '' : '<div class="warn" style="margin-bottom:10px">D-2 확인 칸이 DB에 아직 없어 체크할 수 없습니다. sql/2026-12-16_D2비자_확인.sql 을 Supabase에서 한 번 실행한 뒤 새로고침하세요.</div>'}`;
+}
+function d2CellHtml(a) {
+  if (a.status !== '등록완료') return '<span class="muted">-</span>';
+  const i = d2Info(a), edit = can.edit() && d2On();
+  const visa = i.unknown ? '<span class="d2-unk">비자 미입력 · 확인 필요</span>' : `<span class="muted small">현재 비자: ${esc(i.v || '없음')}</span>`;
+  const sw = edit ? `<button type="button" class="d2-sw" onclick="setD2Need('${a.id}',${!i.need})">${i.need ? '불필요로 변경' : '필요로 변경'}</button>` : '';
+  if (!i.need) return `<div class="d2-cell"><div><b class="muted">발급 불필요</b> ${sw}</div>${visa}</div>`;
+  const ck = (col, label, locked) => `<label class="${a[col] ? 'ok' : ''} ${locked ? 'lock' : ''}" ${locked ? 'title="예금잔고증명을 먼저 받아야 합니다"' : ''}><input type="checkbox" ${a[col] ? 'checked' : ''} ${edit && !locked ? '' : 'disabled'} onchange="toggleD2('${a.id}','${col}',this)">${label}${a[col] ? ` <span class="small">${fmtDate(a[col])}</span>` : ''}</label>`;
+  return `<div class="d2-cell"><div><b class="d2-need">D-2 발급 필요</b> ${sw}</div>${visa}
+    ${ck('d2_bank_at', '예금잔고증명 받음', false)}${ck('d2_letter_at', '표준입학허가서 발급', !a.d2_bank_at && !a.d2_letter_at)}</div>`;
+}
+/* 저장: 권한 때문에 한 줄도 바뀌지 않으면 DB가 오류 없이 빈 결과를 주므로 그 경우도 실패로 봅니다 */
+async function saveD2(a, patch, msg) {
+  const { data, error } = await sb.from('applicants').update(patch).eq('id', a.id).select('id');
+  if (error || !data || !data.length) toast(error ? errMsg(error) : '저장되지 않았습니다. 수정 권한을 확인하세요.', 'err');
+  else { Object.assign(a, patch); toast(`${a.name_ko}: ${msg}`); }
+  renderTable();
+}
+async function toggleD2(id, col, el) {
+  const a = S.apps.find(x => x.id === id);
+  if (!a || !can.edit()) return;
+  const on = el.checked, label = col === 'd2_bank_at' ? '예금잔고증명 받음' : '표준입학허가서 발급';
+  if (!on && col === 'd2_bank_at' && a.d2_letter_at) { el.checked = true; toast('표준입학허가서 발급 체크를 먼저 취소하세요.', 'err'); return; }
+  if (!on && !confirm(`${a.name_ko} 학생의 '${label}' 체크를 취소할까요?`)) { el.checked = true; return; }
+  el.disabled = true;
+  await saveD2(a, { [col]: on ? new Date().toISOString() : null }, `${label} ${on ? '확인' : '취소'}`);
+}
+async function setD2Need(id, need) {
+  const a = S.apps.find(x => x.id === id);
+  if (!a || !can.edit()) return;
+  if (!need && (a.d2_bank_at || a.d2_letter_at) && !confirm(`${a.name_ko} 학생은 이미 체크한 기록이 있습니다.\nD-2 발급 불필요로 바꿀까요? (체크 기록은 남습니다)`)) return;
+  await saveD2(a, { d2_needed: need === d2Info(a).auto ? null : need }, `D-2 발급 ${need ? '필요' : '불필요'}로 변경`);
+}
 function renderTable() {
   const list = filteredApps();
   const th = (k, label) => `<th class="s" onclick="sortBy('${k}')">${label}${S.f.sortKey === k ? (S.f.sortDir > 0 ? ' ▲' : ' ▼') : ' ↕'}</th>`;
   const deptView = S.role === 'dept';
-  $('#thead').innerHTML = `<tr>${deptView ? th('order', '면접 순서') : th('receipt_no', '접수번호')}${th('name_ko', '지원자 성명')}${th('nationality', '국적')}${th('dept', '지원 학과 / 과정')}${deptView ? '' : th('order', '면접 순서')}${th('topik', '어학 능력')}${can.broad() ? '<th>서류 구비</th>' : ''}${th('status', '심사 진행상태')}${th('created_at', '지원일자')}<th class="right">관리</th></tr>`;
+  $('#d2Strip').innerHTML = d2StripHtml();
+  $('#thead').innerHTML = `<tr>${deptView ? th('order', '면접 순서') : th('receipt_no', '접수번호')}${th('name_ko', '지원자 성명')}${th('nationality', '국적')}${th('dept', '지원 학과 / 과정')}${deptView || d2View() ? '' : th('order', '면접 순서')}${th('topik', '어학 능력')}${can.broad() ? '<th>서류 구비</th>' : ''}${d2View() ? '<th>D-2 비자 발급</th>' : ''}${th('status', '심사 진행상태')}${th('created_at', '지원일자')}<th class="right">관리</th></tr>`;
   const shown = list.slice(0, S.f.page * PAGE_SIZE);
-  $('#tbody').innerHTML = shown.map(rowHtml).join('') || `<tr><td colspan="10" class="muted" style="text-align:center;padding:28px">조건에 맞는 지원자가 없습니다.</td></tr>`;
+  $('#tbody').innerHTML = shown.map(rowHtml).join('') || `<tr><td colspan="11" class="muted" style="text-align:center;padding:28px">조건에 맞는 지원자가 없습니다.</td></tr>`;
   const nc = cnt('접수취소');
   $('#resultCount').innerHTML = `조회 결과: <b>${list.length}</b>명 / 전체 <b>${activeApps().length}</b>명${nc ? ` <span class="small">(접수취소 ${nc}명 별도)</span>` : ''}`;
   $('#more').innerHTML = list.length > shown.length ? `<button class="btn" onclick="S.f.page++;renderTable()">더 보기 (${shown.length}/${list.length})</button>` : '';
@@ -411,9 +470,9 @@ function exportPassCsv() {
 /* ---------- CSV ---------- */
 function exportCsv() {
   const list = filteredApps();
-  const head = ['접수번호', '한글성명', '영문성명', '성별', '생년월일', '국적', '입학구분', '지원학과', '전형', '지원경로', 'TOPIK', '사회통합프로그램', '한국어 요건', '이메일 확인', '심사상태', '장학금', '장학금액', '지원일자'];
+  const head = ['접수번호', '한글성명', '영문성명', '성별', '생년월일', '국적', '입학구분', '지원학과', '전형', '지원경로', 'TOPIK', '사회통합프로그램', '한국어 요건', '이메일 확인', '심사상태', '장학금', '장학금액', '지원일자'].concat(d2View() ? ['비자 종류', 'D-2 발급', '예금잔고증명', '표준입학허가서'] : []);
   const cell = v => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? '"' + s.replace(/"/g, '""').replace(/^([=+\-@])/, "'$1") + '"' : s; };
-  const rows = list.map(a => [a.receipt_no, a.name_ko, a.name_en, a.gender, a.birth_date, a.nationality, a.admission_kind, deptName(a.department_id), qualName(a.qualification_code), routeLabel(a), a.topik_level, a.kiip_level != null ? a.kiip_level + '단계' : '', langReq(a).scope ? (langReq(a).need ? `추가제출 필요(${langReq(a).min}급↑)` : '충족') : '', emailCheckTarget(a) ? (a.email_verified_at ? '확인 ' + fmtDate(a.email_verified_at) : '미확인') : '', a.status, a.scholarship_type, a.scholarship_amount, fmtDate(a.created_at)]);
+  const rows = list.map(a => [a.receipt_no, a.name_ko, a.name_en, a.gender, a.birth_date, a.nationality, a.admission_kind, deptName(a.department_id), qualName(a.qualification_code), routeLabel(a), a.topik_level, a.kiip_level != null ? a.kiip_level + '단계' : '', langReq(a).scope ? (langReq(a).need ? `추가제출 필요(${langReq(a).min}급↑)` : '충족') : '', emailCheckTarget(a) ? (a.email_verified_at ? '확인 ' + fmtDate(a.email_verified_at) : '미확인') : '', a.status, a.scholarship_type, a.scholarship_amount, fmtDate(a.created_at)].concat(d2View() ? [a.visa_type, d2Info(a).need ? '필요' : '불필요', a.d2_bank_at ? '받음 ' + fmtDate(a.d2_bank_at) : '', a.d2_letter_at ? '발급 ' + fmtDate(a.d2_letter_at) : ''] : []));
   const csv = '﻿' + [[typeof privMarkText === 'function' ? privMarkText() : '개인정보 포함 · 외부 반출 금지'], head].concat(rows).map(r => r.map(cell).join(',')).join('\r\n');
   if (typeof logAccess === 'function') logAccess('엑셀(CSV) 내려받기', list.map(a => a.id), `${list.length}명`);
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));

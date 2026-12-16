@@ -43,7 +43,7 @@
     ['누르벡 알리', 'NURBEK ALI', '남', '2006-07-03', '우즈베키스탄', '신입학', 5, 'T1', '유학원', 2, 'D-4', '서류심사', null],
     ['사리바예프 티무르', 'SARIBAYEV TIMUR', '남', '2005-11-28', '우즈베키스탄', '신입학', 5, 'T1', '유학원', 2, null, '서류심사', null],
     ['응우옌 탄', 'NGUYEN THANH', '남', '2006-01-14', '베트남', '신입학', 4, 'T2', '개별지원', 3, 'D-4', '면접심사', null],
-    ['바야르 소롱고', 'BAYAR SOLONGO', '여', '2004-07-16', '몽골', '신입학', 3, 'T2', '개별지원', 4, 'D-2', '등록완료', 'TOPIK'],
+    ['바야르 소롱고', 'BAYAR SOLONGO', '여', '2004-07-16', '몽골', '신입학', 3, 'T2', '개별지원', 4, 'D-4', '등록완료', 'TOPIK'],
     ['아이다 쿠바토바', 'AIDA KUBATOVA', '여', '2005-03-02', '키르기스스탄', '신입학', 3, 'T1', '유학원', 3, 'D-2', '등록완료', null],
     ['레 티 하', 'LE THI HA', '여', '2006-09-21', '베트남', '신입학', 6, 'T2', '개별지원', 2, 'D-4', '최종합격', null],
     ['사이토 하루카', 'SAITO HARUKA', '여', '2004-12-05', '일본', '편입학', 2, 'T2', '개별지원', 4, null, '면접심사', null, 2],
@@ -61,7 +61,8 @@
     scholarship_amount: p[12] ? 735000 : 0, scholarship_source: p[12] ? '자동' : null, memo: null, photo_path: `a${i + 1}.jpg`, kiip_level: ({ 3: 3, 4: 2, 6: 5, 9: 4, 11: 2 })[i] ?? null,
     created_at: `2026-11-${String(2 + i).padStart(2, '0')}T10:00:00+09:00`, updated_at: '2026-11-14T10:00:00+09:00',
     domestic_hs: false, cc_emails: i === 0 ? 'parent@example.com' : null, prev_university: p[5] === '편입학' ? 'Sample College of Languages' : null,
-    email_verified_at: p[8] === '개별지원' && i % 2 === 0 ? '2026-11-20T14:00:00+09:00' : null
+    email_verified_at: p[8] === '개별지원' && i % 2 === 0 ? '2026-11-20T14:00:00+09:00' : null,
+    d2_needed: null, d2_bank_at: null, d2_letter_at: null
   }));
   const FEMALE = new Set(P.map((p, i) => (p[2] === '여' ? 'a' + (i + 1) : null)));
 

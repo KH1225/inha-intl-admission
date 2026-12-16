@@ -502,3 +502,15 @@ button.mail-chk{cursor:pointer}
 .fix-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap;cursor:pointer}
 .fix-head .sp{flex:1}
 .badge.doc-miss{color:#c2410c;border-color:#fdba74;background:#fff7ed}
+
+/* 등록완료자 D-2 비자 발급 확인 */
+.d2-strip{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.d2-f{font:inherit;font-size:13px;font-weight:700;border:1px solid var(--line);background:#fff;color:inherit;border-radius:999px;padding:5px 12px;cursor:pointer}
+.d2-f.bank b,.d2-f.unknown b{color:#c2410c}.d2-f.letter b{color:#1d4ed8}.d2-f.done b{color:#047857}
+.d2-f.on{border-color:#1d4ed8;background:#eff4ff}
+.d2-cell{display:flex;flex-direction:column;gap:3px;white-space:nowrap;font-size:13px}
+.d2-cell label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.d2-cell label.ok{color:#047857;font-weight:700}.d2-cell label.lock{color:var(--mute);cursor:not-allowed}
+.d2-cell input{width:auto;margin:0}
+.d2-need{color:#c2410c}.d2-unk{color:#c2410c;font-size:12px;font-weight:700}
+.d2-sw{font:inherit;font-size:12px;border:0;background:none;color:var(--mute);text-decoration:underline;cursor:pointer;padding:0 2px}

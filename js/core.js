@@ -15,7 +15,7 @@ const S = {
   partners: [], partnerMap: {}, docTypes: [], rules: [], topik: [],
   apps: [], docs: {}, interviews: {}, evals: {}, payments: {},
   tab: 'dash',
-  f: { q: '', status: '', kind: '', qual: '', nat: '', dept: '', schol: '', lang: '', route: '', emailchk: '', sortKey: 'receipt_no', sortDir: 1, page: 1, passIds: null },
+  f: { q: '', status: '', kind: '', qual: '', nat: '', dept: '', schol: '', lang: '', route: '', emailchk: '', d2: '', sortKey: 'receipt_no', sortDir: 1, page: 1, passIds: null },
   evalDraft: {}, evalFilter: { dept: '', pending: false }
 };
 
@@ -153,7 +153,7 @@ function routeLabel(a) {
 }
 const APP_COLS = 'id,term_id,receipt_no,name_ko,name_en,gender,birth_date,nationality,admission_kind,transfer_year,department_id,qualification_code,route,agency_id,topik_level,visa_type,email,phone,high_school,gpa,dorm_application,status,scholarship_type,scholarship_pct,scholarship_amount,scholarship_source,partner_school_id,memo,photo_path,created_at,updated_at';
 
-const OPT_COLS = ['domestic_hs', 'cc_emails', 'dorm_room', 'prev_university', 'kiip_level', 'email_verified_at'];
+const OPT_COLS = ['domestic_hs', 'cc_emails', 'dorm_room', 'prev_university', 'kiip_level', 'email_verified_at', 'd2_needed', 'd2_bank_at', 'd2_letter_at'];
 /* 이메일 확인: 개별지원·국내 고교 졸업 지원자만 (유학원·협약학교·우리대학 졸업은 해당 없음) */
 const EMAIL_CHECK_ROUTES = ['개별지원', '국내 고교 졸업'];
 const emailCheckTarget = a => EMAIL_CHECK_ROUTES.includes(a.route || '개별지원');
