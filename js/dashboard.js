@@ -479,7 +479,16 @@ function exportPassTuition() {
   const amt = v => (v == null || v === '' ? null : Number(v));
   const head = ['NO', '한글성명', '영문성명', '국적', '입학구분', '지원학과', 'TOPIK', '등록금', '장학금', '장학금 종류', '납부할 금액', '입금일자', '수납금액', '추가수납금액', '반환예정금액', '등록 여부', '비고'];
   const rows = []; let none = 0, unpaid = 0;
-  D.depts.forEach(d => d.apps.forEach(a => {
+  /* 순서: ① 신입학 → 편입학 (전공심화과정 학과는 맨 마지막) ② 지원학과(학과 정렬 순서 = 모집요강 순서) ③ 국적 ④ 영문성명 */
+  const deptIdx = Object.fromEntries(S.depts.map((x, i) => [String(x.id), i]));
+  const deptOf = a => S.deptMap[a.department_id] || null;
+  const grp = a => { const x = deptOf(a); return x && x.program_type === '전공심화' ? 2 : a.admission_kind === '편입학' ? 1 : 0; };
+  const sorted = D.list.slice().sort((x, y) => grp(x) - grp(y)
+    || (deptIdx[String(x.department_id)] ?? 999) - (deptIdx[String(y.department_id)] ?? 999)
+    || passNat(x).localeCompare(passNat(y), 'ko')
+    || String(x.name_en || '').localeCompare(String(y.name_en || ''), 'en', { sensitivity: 'base' })
+    || String(x.name_ko || '').localeCompare(String(y.name_ko || ''), 'ko'));
+  sorted.forEach(a => { const d = { nm: deptName(a.department_id) };
     const p = S.payments[a.id];
     const due = p ? amt(p.payable_amount) : null;
     const paidOn = !!(p && (p.paid_at || Number(p.paid_amount) > 0));
@@ -490,7 +499,7 @@ function exportPassTuition() {
       p ? amt(p.tuition_amount) : null, p ? amt(p.scholarship_amount) || 0 : null, a.scholarship_type || '없음', due,
       paidOn && p.paid_at ? fmtDate(p.paid_at) : '', paid, diff != null && diff < 0 ? -diff : (diff != null ? 0 : null), diff != null && diff > 0 ? diff : (diff != null ? 0 : null),
       passReg(a), !p ? '고지 금액 없음' : !paidOn ? '미입금' : (paidOn && !p.paid_at ? '입금일자 없음' : '')]);
-  }));
+  });
   const first = 4, last = first + rows.length - 1; // 1행 표시 문구, 3행 제목, 4행부터 명단
   const money = { H: 7, I: 8, K: 10, M: 12, N: 13, O: 14 };
   const total = ['합계', `${rows.length}명`, '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''];
