@@ -438,7 +438,7 @@ function openPassMatrix() {
     <div class="tbl-wrap">${T.matrix}</div>
     <h3 style="margin:18px 0 0">학과별 명단</h3>${T.roster}</div>
    <div class="m-foot"><button class="btn" onclick="closeModal(this.closest('.backdrop'))">닫기</button>
-    <button class="btn" onclick="exportPassCsv()">엑셀(CSV) 내려받기</button>${can.broad() ? '<button class="btn ok" onclick="exportPassTuition()">등록금 명단(엑셀)</button>' : ''}<button class="btn pri" onclick="printPassList()">인쇄</button></div>`, { wide: true });
+    <button class="btn" onclick="exportPassCsv()">엑셀(CSV) 내려받기</button>${can.broad() ? '<button class="btn ok" onclick="exportPassTuition()">등록금·수납 명단(엑셀)</button>' : ''}<button class="btn pri" onclick="printPassList()">인쇄</button></div>`, { wide: true });
 }
 function printPassList() {
   const D = passData(), T = passTablesHtml(D, true);
@@ -467,33 +467,44 @@ function exportPassCsv() {
   toast(`합격자 ${D.list.length}명을 내보냈습니다. 개인정보가 들어 있으니 안전하게 보관하세요.`);
 }
 
-/* 합격자 등록금 명단: 성명·국적·등록금·장학금·최종 납부금액 (금액은 등록금고지서와 같은 payments 값, 학과장은 볼 수 없음) */
+/* 합격자 등록금·수납 명단 (2026-12-24)
+   한글·영문 성명, 입학구분, 학과, TOPIK 급수, 등록금, 장학금, 납부할 금액, 입금일자, 수납금액, 추가수납금액, 반환예정금액.
+   추가수납/반환은 등록금고지서의 '납부할 금액'(등록금 − 장학금)과 수납금액의 차이 (안내 메일과 같은 기준).
+   입금일자와 수납금액이 모두 없으면 미입금으로 보고 차액을 비웁니다. 학과장은 볼 수 없음 */
 function exportPassTuition() {
   if (!can.broad()) { toast('이 작업을 할 권한이 없습니다.', 'err'); return; }
   if (!window.XLSX) { toast('엑셀 라이브러리를 불러오지 못했습니다.', 'err'); return; }
   const D = passData();
   if (!D.list.length) { toast('아직 합격자(최종합격·등록완료)가 없습니다.', 'err'); return; }
   const amt = v => (v == null || v === '' ? null : Number(v));
-  const head = ['NO', '학과', '성명', '영문성명', '국적', '등록금', '장학금 종류', '장학금', '최종 납부금액', '등록 여부'];
-  const rows = []; let none = 0;
+  const head = ['NO', '한글성명', '영문성명', '입학구분', '지원학과', 'TOPIK', '등록금', '장학금', '장학금 종류', '납부할 금액', '입금일자', '수납금액', '추가수납금액', '반환예정금액', '등록 여부', '비고'];
+  const rows = []; let none = 0, unpaid = 0;
   D.depts.forEach(d => d.apps.forEach(a => {
     const p = S.payments[a.id];
-    if (!p) none++;
-    rows.push([rows.length + 1, d.nm, a.name_ko, a.name_en || '', passNat(a), p ? amt(p.tuition_amount) : null, passSchol(a),
-      p ? amt(p.scholarship_amount) || 0 : null, p ? amt(p.payable_amount) : null, p ? passReg(a) : `${passReg(a)} (고지 금액 없음)`]);
+    const due = p ? amt(p.payable_amount) : null;
+    const paidOn = !!(p && (p.paid_at || Number(p.paid_amount) > 0));
+    const paid = paidOn ? amt(p.paid_amount) : null;
+    const diff = paid != null && due != null ? paid - due : null;
+    if (!p) none++; else if (!paidOn) unpaid++;
+    rows.push([rows.length + 1, a.name_ko, a.name_en || '', a.admission_kind || '', d.nm, a.topik_level ? `${a.topik_level}급` : '없음',
+      p ? amt(p.tuition_amount) : null, p ? amt(p.scholarship_amount) || 0 : null, a.scholarship_type || '없음', due,
+      paidOn && p.paid_at ? fmtDate(p.paid_at) : '', paid, diff != null && diff < 0 ? -diff : (diff != null ? 0 : null), diff != null && diff > 0 ? diff : (diff != null ? 0 : null),
+      passReg(a), !p ? '고지 금액 없음' : !paidOn ? '미입금' : (paidOn && !p.paid_at ? '입금일자 없음' : '')]);
   }));
   const first = 4, last = first + rows.length - 1; // 1행 표시 문구, 3행 제목, 4행부터 명단
-  const sum = (c, i) => ({ t: 'n', f: `SUM(${c}${first}:${c}${last})`, v: rows.reduce((t, r) => t + (r[i] || 0), 0) });
+  const money = { G: 6, H: 7, J: 9, L: 11, M: 12, N: 13 };
+  const total = ['합계', `${rows.length}명`, '', '', '', '', '', '', '', '', '', '', '', '', '', ''];
+  Object.entries(money).forEach(([c, i]) => { total[i] = { t: 'n', f: `SUM(${c}${first}:${c}${last})`, v: rows.reduce((t, r) => t + (r[i] || 0), 0) }; });
   const mark = typeof privMarkText === 'function' ? privMarkText() : '개인정보 포함 · 외부 반출 금지';
-  const ws = XLSX.utils.aoa_to_sheet([[mark], [], head, ...rows, ['합계', '', `${rows.length}명`, '', '', sum('F', 5), '', sum('H', 7), sum('I', 8), '']]);
-  for (let r = first; r <= last + 1; r++) ['F', 'H', 'I'].forEach(c => { const x = ws[c + r]; if (x && x.t === 'n') x.z = '#,##0'; });
-  ws['!cols'] = [6, 20, 16, 28, 14, 14, 22, 14, 16, 24].map(wch => ({ wch }));
-  ws['!autofilter'] = { ref: `A3:J${last}` };
+  const ws = XLSX.utils.aoa_to_sheet([[mark], [], head, ...rows, total]);
+  for (let r = first; r <= last + 1; r++) Object.keys(money).forEach(c => { const x = ws[c + r]; if (x && x.t === 'n') x.z = '#,##0'; });
+  ws['!cols'] = [5, 14, 26, 9, 20, 8, 12, 12, 18, 13, 12, 12, 13, 13, 10, 14].map(wch => ({ wch }));
+  ws['!autofilter'] = { ref: `A3:P${last}` };
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, '합격자 등록금 명단');
-  XLSX.writeFile(wb, `합격자_등록금명단_${S.term.name}_${todayYMD()}.xlsx`);
+  XLSX.utils.book_append_sheet(wb, ws, '합격자 등록금 수납 명단');
+  XLSX.writeFile(wb, `합격자_등록금수납명단_${S.term.name}_${todayYMD()}.xlsx`);
   if (typeof logAccess === 'function') logAccess('합격자 등록금 명단 내려받기', D.list.map(a => a.id), `${rows.length}명`);
-  toast(`합격자 ${rows.length}명을 내보냈습니다.${none ? ` 고지 금액이 없는 ${none}명은 금액을 비워 두었습니다.` : ''} 개인정보가 들어 있으니 안전하게 보관하세요.`);
+  toast(`합격자 ${rows.length}명을 내보냈습니다.${none ? ` 고지 금액 없음 ${none}명.` : ''}${unpaid ? ` 미입금 ${unpaid}명.` : ''} 개인정보가 들어 있으니 안전하게 보관하세요.`);
 }
 
 /* ---------- CSV ---------- */
