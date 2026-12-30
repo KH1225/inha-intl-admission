@@ -180,19 +180,18 @@ ${MAIL_CONTACT_EN}`
   },
   기숙사안내: {
     label: '기숙사 신청 안내',
-    desc: '합격자에게 기숙사 정보와 신청 방법을 안내하고, 지원자 정보에 기록된 기숙사 신청 여부를 확인하도록 합니다. (아래 안내 항목은 모두에게 같은 내용)',
-    targets: () => S.apps.filter(a => ['최종합격', '등록완료'].includes(a.status)),
+    tplVer: 2,
+    desc: '등록완료자에게 기숙사 정보와 신청 방법을 안내하고, 희망 기간·객실유형을 메일로 회신받습니다. (신청 마감일·입사일은 안내문 본문에 적혀 있으니, 바뀌면 본문의 한국어·영어를 함께 고치세요)',
+    targets: () => S.apps.filter(a => a.status === '등록완료'),
     info: a => (a.dorm_application ? `<span class="pill s-pass">기숙사 신청</span>${dormRoom(a.dorm_room) ? ` <span class="small">${esc(dormRoom(a.dorm_room).ko)}</span>` : ''}` : '<span class="pill s-cancel">미신청</span>'),
-    extras: [['신청마감', '신청 마감일', '예: 2026년 12월 20일(일) / December 20, 2026'], ['입사일', '입사일', '예: 2027년 2월 26일(금) / February 26, 2027']],
-    vars: ['이름', '영문이름', '접수번호', '학과', '학기', '기숙사신청', '기숙사신청_영문', '입학일', '입학일_영문', '신청마감', '입사일'],
+    vars: ['이름', '영문이름', '접수번호', '학과', '학기', '기숙사신청', '기숙사신청_영문', '입학일', '입학일_영문'],
     subject: '[인하공업전문대학] 기숙사 신청 안내 / Dormitory Application - {영문이름}',
     body: `{이름}({영문이름}) 님, 안녕하세요.
 인하공업전문대학 국제교류팀입니다.
 신입 유학생 기숙사 신청을 아래와 같이 안내드립니다.
 
-■ 현재 기숙사 신청 여부: {기숙사신청}
-■ 신청 마감일: {신청마감}
-■ 입사일: {입사일}
+■ 신청 마감일: 2027년 1월 7일
+■ 입사일: 정규 입사일 2027년 2월 28일(일요일) / 선 입사 가능(2027년 2월 22일~27일), 추가비용 발생 / 입사 가능시간 오전 10시~오후 8시
 
 [객실 유형 및 생활관비]
 ※ 2인실 A는 개별 욕실, 2인실 B·3인실·4인실은 공용 욕실입니다.
@@ -221,16 +220,15 @@ ${MAIL_CONTACT_EN}`
    ☐ 4인실 (공용 욕실)
 ● ☐ 기숙사를 신청하지 않습니다.
 
-신청 마감일 이후에는 기숙사 배정이 어렵습니다. 반드시 신청 마감일({신청마감})까지 메일을 회신해 주세요.
+신청 마감일 이후에는 기숙사 배정이 어렵습니다. 반드시 2027년 1월 7일까지 메일을 회신해 주세요.
 
-${MAIL_CONTACT_KO}${MAIL_SEP}Dear {영문이름},
+문의: 인하공업전문대학 국제교류팀 (oia@inhatc.ac.kr)${MAIL_SEP}Dear {영문이름},
 
 This is the International Affairs Team of Inha Technical College.
 Please find the dormitory application information for new international students below.
 
-■ Your current dormitory application status: {기숙사신청_영문}
-■ Application deadline: {신청마감}
-■ Move-in date: {입사일}
+■ Application deadline: January 7, 2027
+■ Move-in date: Regular move-in on Sunday, February 28, 2027 / Early move-in available (February 22–27, 2027) at an additional charge / Move-in hours: 10:00 a.m. – 8:00 p.m.
 
 [Room Types and Dormitory Fees]
 * Double Room A has a private bathroom. Double Room B, Triple and Quad rooms share a common bathroom.
@@ -259,9 +257,9 @@ Please check your preferred period and room type and reply to this email.
    ☐ Quad Room (shared bathroom)
 ● ☐ I do not wish to apply for the dormitory.
 
-Dormitory placement is difficult after the application deadline. Please be sure to reply to this email by the deadline ({신청마감}).
+Dormitory placement is difficult after the application deadline. Please be sure to reply to this email by January 7, 2027.
 
-${MAIL_CONTACT_EN}`
+Contact: International Affairs Team, Inha Technical College (oia@inhatc.ac.kr)`
   },
   OT안내: {
     label: '오리엔테이션 안내',

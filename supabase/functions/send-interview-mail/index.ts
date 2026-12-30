@@ -62,7 +62,7 @@ const KINDS: Record<string, (a: Row, pay: Row | undefined) => string | null> = {
   합격등록안내: (a) => (["최종합격", "등록완료"].includes(a.status) ? null : "최종합격자가 아닙니다"),
   입금확인: (_a, p) => (p && p.paid_at ? null : "납부일이 입력되지 않았습니다"),
   OT안내: (a) => (a.status === "등록완료" ? null : "등록완료자가 아닙니다"),
-  기숙사안내: (a) => (["최종합격", "등록완료"].includes(a.status) ? null : "최종합격자·등록완료자가 아닙니다"),
+  기숙사안내: (a) => (a.status === "등록완료" ? null : "등록완료자가 아닙니다"),
 };
 
 /* ---------- 날짜·금액 표기 (사이트 미리보기와 같은 규칙) ---------- */
