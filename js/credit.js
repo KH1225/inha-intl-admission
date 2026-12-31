@@ -37,7 +37,7 @@ async function loadCredit() {
   } catch (e) { /* 무시 */ }
 }
 
-function creditAll() { return S.apps.filter(a => a.admission_kind === '편입학' && a.status !== '접수취소'); }
+function creditAll() { return S.apps.filter(a => a.admission_kind === '편입학' && !CANCEL_STATUSES.includes(a.status)); }
 function creditTargets() {
   return creditAll().filter(a => (!S.creditDept || String(a.department_id) === String(S.creditDept))
       && (!S.creditPending || !(crOf(a.id) && crOf(a.id).submitted)))

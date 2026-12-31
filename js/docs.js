@@ -33,7 +33,7 @@ function docRequired(t, a) {
    - '충족' = 급수(또는 단계)가 기준 이상 + 제출서류의 '한국어능력 증빙서류'에 제출 체크 */
 const LANG_DEADLINE = '2026-12-10';
 const LANG_KIIP_MIN = 4;
-const LANG_SCOPE_OUT = ['접수취소', '불합격'];
+const LANG_SCOPE_OUT = [...CANCEL_STATUSES, '불합격'];
 function langTopikMin(a) {
   const d = S.deptMap[a.department_id];
   return d && /조선\s*기계/.test(d.name_ko || '') ? 2 : 3;

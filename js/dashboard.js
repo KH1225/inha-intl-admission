@@ -5,9 +5,9 @@ const TOPIK_COLOR = { 6: '#059669', 5: '#2563eb', 4: '#2563eb', 3: '#ea580c', 2:
 const PAGE_SIZE = 100;
 
 const cnt = st => S.apps.filter(a => a.status === st && !(typeof isSample === 'function' && isSample(a))).length;
-/* 접수취소된 지원자는 통계·차트·기본 목록에서 뺍니다 */
-/* 통계용: 접수취소자와 테스트용 샘플은 빼고 셉니다 */
-const activeApps = () => S.apps.filter(a => a.status !== '접수취소' && !(typeof isSample === 'function' && isSample(a)));
+/* 접수취소·등록취소된 지원자는 통계·차트·기본 목록에서 뺍니다 */
+/* 통계용: 취소자와 테스트용 샘플은 빼고 셉니다 */
+const activeApps = () => S.apps.filter(a => !CANCEL_STATUSES.includes(a.status) && !(typeof isSample === 'function' && isSample(a)));
 /* 지원자 전체 정보(서류·연락처·전형 등)를 불러온 계정인지.
    원장·학과장은 면접 대상자 전용 보기(interview_targets)에서 일부 칸만 받으므로 전체 정보가 아님
    (그 보기에 지원경로 칸이 추가되어도 판단이 바뀌지 않도록 권한으로 판단) */
@@ -44,6 +44,7 @@ function renderDash() {
     { st: '면접심사', l: '면접 대상자', n: cnt('면접심사'), s: '구술면접 및 화상 심사', c: '#7c3aed' },
     { st: '최종합격', l: '최종 합격자', n: passed, s: '합격통지서·등록금고지서 발급 대상', c: '#059669' },
     { st: '등록완료', l: '등록 완료자', n: reg, s: `등록률 ${regRate}% (합격자 대비)`, c: '#0d9488' },
+    { st: '등록취소', l: '등록 취소', n: cnt('등록취소'), s: '등록완료 후 취소 · 통계에서 제외', c: '#be185d' },
     { st: '접수취소', l: '접수 취소', n: cnt('접수취소'), s: '지원 철회 · 통계에서 제외', c: '#6b7280' }
   ].map(c => `<button class="stat ${!S.f.lang && S.f.status === c.st && (c.st || !S.f.status) ? 'on' : ''}" style="--c:${c.c}" onclick="cardFilter('${c.st}')">
       <div class="l"><i></i>${c.l}</div><div class="n">${c.n}</div><div class="s">${c.s}</div></button>`).join('')
@@ -204,7 +205,7 @@ function filteredApps() {
   const f = S.f, q = f.q.trim().toLowerCase();
   const list = S.apps.filter(a => {
     if (f.status && a.status !== f.status) return false;
-    if (!f.status && a.status === '접수취소') return false;
+    if (!f.status && CANCEL_STATUSES.includes(a.status)) return false;
     if (f.kind && a.admission_kind !== f.kind) return false;
     if (f.qual && a.qualification_code !== f.qual) return false;
     if (f.nat && a.nationality !== f.nat) return false;
@@ -238,9 +239,10 @@ function evalMissing(a) {
 }
 function statusOptions(a) {
   const cur = a.status;
-  if (can.admin()) return { opts: STATUSES, disabled: false, blocked: evalMissing(a).length ? RESULT_STATUSES : [] };
+  // '등록취소'는 등록완료된 지원자에게만 보입니다
+  if (can.admin()) return { opts: STATUSES.filter(s => s !== '등록취소' || cur === '등록완료' || cur === '등록취소'), disabled: false, blocked: evalMissing(a).length ? RESULT_STATUSES : [] };
   if (S.role === 'staff') {
-    if (cur === '불합격' || cur === '등록완료' || cur === '접수취소') return { opts: [cur], disabled: true };
+    if (cur === '불합격' || cur === '등록완료' || CANCEL_STATUSES.includes(cur)) return { opts: [cur], disabled: true };
     if (cur === '최종합격') return { opts: ['최종합격', '등록완료'], disabled: false };
     return { opts: ['서류심사', '보완요청', '면접심사'], disabled: false };
   }
@@ -261,7 +263,7 @@ function rowHtml(a) {
   const dp = docProgress(a);
   const dots = Array.from({ length: dp.need }, (_, i) => `<i class="${i < dp.got ? '' : 'no'}"></i>`).join('');
   const ord = orderOf(a);
-  return `<tr class="${a.status === '접수취소' ? 'cancelled' : ''}">
+  return `<tr class="${CANCEL_STATUSES.includes(a.status) ? 'cancelled' : ''}">
     <td>${S.role === 'dept' ? `<span class="ord ${ord == null ? 'none' : ''}">${ord == null ? '미지정' : ord + '번'}</span><div class="muted small">${esc(a.receipt_no)}</div>` : `<span class="rno">${esc(a.receipt_no)}</span>`}${typeof isSample === 'function' && isSample(a) ? ' <span class="pill s-cancel">샘플</span>' : ''}</td>
     <td><div class="who-cell">${avatarHtml(a)}<div>
       <div class="nm"><span class="nw">${esc(a.name_ko)}</span> <span class="muted small">${a.gender === '여' ? '여' : '남'}</span>${ag}</div>
@@ -366,8 +368,8 @@ function renderTable() {
   $('#thead').innerHTML = `<tr>${deptView ? th('order', '면접 순서') : th('receipt_no', '접수번호')}${th('name_ko', '지원자 성명')}${th('nationality', '국적')}${th('dept', '지원 학과 / 과정')}${deptView || d2View() ? '' : th('order', '면접 순서')}${th('topik', '어학 능력')}${can.broad() ? '<th>서류 구비</th>' : ''}${d2View() ? '<th>D-2 비자 발급</th>' : ''}${th('status', '심사 진행상태')}${th('created_at', '지원일자')}<th class="right">관리</th></tr>`;
   const shown = list.slice(0, S.f.page * PAGE_SIZE);
   $('#tbody').innerHTML = shown.map(rowHtml).join('') || `<tr><td colspan="11" class="muted" style="text-align:center;padding:28px">조건에 맞는 지원자가 없습니다.</td></tr>`;
-  const nc = cnt('접수취소');
-  $('#resultCount').innerHTML = `조회 결과: <b>${list.length}</b>명 / 전체 <b>${activeApps().length}</b>명${nc ? ` <span class="small">(접수취소 ${nc}명 별도)</span>` : ''}`;
+  const nc = CANCEL_STATUSES.map(s => [s, cnt(s)]).filter(x => x[1]).map(([s, n]) => `${s} ${n}명`).join(' · ');
+  $('#resultCount').innerHTML = `조회 결과: <b>${list.length}</b>명 / 전체 <b>${activeApps().length}</b>명${nc ? ` <span class="small">(${nc} 별도)</span>` : ''}`;
   $('#more').innerHTML = list.length > shown.length ? `<button class="btn" onclick="S.f.page++;renderTable()">더 보기 (${shown.length}/${list.length})</button>` : '';
 }
 
@@ -377,6 +379,7 @@ async function changeStatus(id, el) {
   const to = el.value, from = a.status;
   if (to === from) return;
   if (to === '접수취소') { el.value = from; cancelApplication(id); return; }
+  if (to === '등록취소') { el.value = from; cancelRegistration(id); return; }
   if (RESULT_STATUSES.includes(to) && evalMissing(a).length) {
     alert(`${a.name_ko} 지원자는 면접평가표가 아직 제출되지 않았습니다 (미제출: ${evalMissing(a).join('·')}).\n학과 쪽·국제교류원 쪽 평가표가 모두 제출된 뒤에 '${to}'(으)로 바꿀 수 있습니다.`);
     el.value = from; return;
@@ -541,7 +544,7 @@ function exportCsv() {
 function fixTargets() {
   if (!can.broad()) return [];
   if ((CONFIG.HIDE_FIX_PANEL_EMP || []).map(String).includes(String(S.profile?.emp_no ?? '').trim())) return [];
-  return S.apps.filter(a => a.status !== '접수취소' && !(typeof isSample === 'function' && isSample(a)))
+  return S.apps.filter(a => !CANCEL_STATUSES.includes(a.status) && !(typeof isSample === 'function' && isSample(a)))
     .map(a => ({ a, miss: missingDocs(a) }))
     .filter(x => x.a.status === '보완요청' || (x.a.status === '면접심사' && x.miss.length))
     .sort((x, y) => (x.a.status === '보완요청' ? 0 : 1) - (y.a.status === '보완요청' ? 0 : 1) || String(x.a.receipt_no).localeCompare(String(y.a.receipt_no)));

@@ -5,8 +5,10 @@ const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
 });
 
-const STATUSES = ['서류심사', '보완요청', '면접심사', '최종합격', '불합격', '등록완료', '접수취소'];
-const STATUS_CLS = { 서류심사: 's-review', 보완요청: 's-fix', 면접심사: 's-intv', 최종합격: 's-pass', 불합격: 's-fail', 등록완료: 's-reg', 접수취소: 's-cancel' };
+const STATUSES = ['서류심사', '보완요청', '면접심사', '최종합격', '불합격', '등록완료', '등록취소', '접수취소'];
+/* 취소 상태: 통계·기본 목록·안내 메일 대상에서 뺍니다 (접수취소 = 지원 철회, 등록취소 = 등록완료 후 취소) */
+const CANCEL_STATUSES = ['등록취소', '접수취소'];
+const STATUS_CLS = { 서류심사: 's-review', 보완요청: 's-fix', 면접심사: 's-intv', 최종합격: 's-pass', 불합격: 's-fail', 등록완료: 's-reg', 등록취소: 's-regx', 접수취소: 's-cancel' };
 const ROLE_LABEL = { admin: '국제교류원 총괄관리자', staff: '국제교류팀', viewer: '조회 전용', director: '국제교류원장', dept: '학과장' };
 
 const S = {
@@ -62,6 +64,7 @@ function errMsg(e) {
   // 새 기능용 DB 설정(SQL)을 아직 실행하지 않았을 때
   const sqlHint = [
     [/applicants_route_check|enum .*route/i, '지원경로', '2026-11-12_지원경로_국내고교졸업.sql'],
+    [/enum .*status.*등록취소/i, '등록취소 상태', '2026-12-31_등록취소_상태추가.sql'],
     [/applicants_status_check|enum .*status/i, '접수취소 상태', '2026-11-10_접수취소_상태추가.sql'],
     [/document_types_admission_kind/i, '전공심화 서류 구분', '2026-11-11_전공심화_제출서류.sql']
   ].find(([re]) => re.test(m));
@@ -243,7 +246,7 @@ async function loadAux() {
   const ivs = await selectAll('interviews', ['applicant_id']);
   S.interviews = {};
   // 면접심사 단계이거나 면접을 거쳐 결과가 난 지원자만 면접 대상으로 봅니다 (서류심사·보완요청으로 되돌린 지원자는 제외)
-  ivs.forEach(r => { if (ids.has(r.applicant_id) && ['면접심사', '최종합격', '불합격', '등록완료'].includes(stByApp[r.applicant_id])) S.interviews[r.applicant_id] = r; });
+  ivs.forEach(r => { if (ids.has(r.applicant_id) && ['면접심사', '최종합격', '불합격', '등록완료', '등록취소'].includes(stByApp[r.applicant_id])) S.interviews[r.applicant_id] = r; });
   const evs = await selectAll('interview_evaluations', ['applicant_id', 'evaluator_type']);
   S.evals = {};
   evs.forEach(r => { if (ids.has(r.applicant_id)) S.evals[r.applicant_id + '|' + r.evaluator_type] = r; });

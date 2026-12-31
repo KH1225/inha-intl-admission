@@ -59,7 +59,9 @@ function openDetail(id, focus) {
     <div class="m-body">${basic}${docs}${interview}${schol}${payment}${history}</div>
     <div class="m-foot">${can.edit() ? `<button class="btn" onclick="closeModal(this.closest('.backdrop'));openApplicantForm('${id}','${focus === 'docs' ? 'docs' : ''}')">정보 수정</button>
       <button class="btn" onclick="closeModal(this.closest('.backdrop'));openPrintMenu('${id}')">문서 인쇄</button>` : ''}
-      ${can.edit() && !['등록완료', '접수취소'].includes(a.status) ? `<button class="btn bad" onclick="cancelApplication('${id}')">접수 취소</button>` : ''}
+      ${can.edit() && !['등록완료', ...CANCEL_STATUSES].includes(a.status) ? `<button class="btn bad" onclick="cancelApplication('${id}')">접수 취소</button>` : ''}
+      ${can.admin() && a.status === '등록완료' ? `<button class="btn bad" onclick="cancelRegistration('${id}')">등록 취소</button>` : ''}
+      ${can.admin() && a.status === '등록취소' ? `<button class="btn" onclick="restoreRegistration('${id}')">등록취소 철회</button>` : ''}
       ${can.admin() && a.status === '접수취소' ? `<button class="btn" onclick="restoreApplication('${id}')">취소 철회</button>` : ''}
       ${can.admin() ? `<button class="btn bad" onclick="deleteApplicant('${id}')">삭제</button>` : ''}
       <button class="btn pri" onclick="closeModal(this.closest('.backdrop'))">닫기</button></div>`, { wide: true });
@@ -133,6 +135,32 @@ async function restoreApplication(id) {
   await syncScholarships();
   toast(`${a.name_ko}: 서류심사 상태로 되돌렸습니다.`);
   closeModal(); await reloadAndRender(); openDetail(id);
+}
+/* ---------- 등록 취소 / 철회 (2026-12-31) ----------
+   등록완료된 지원자가 등록을 취소한 경우 (총괄관리자만). 취소 사유는 비고에 남습니다.
+   납부·장학금 기록은 환불 확인에 필요하므로 그대로 둡니다. */
+async function cancelRegistration(id) {
+  const a = S.apps.find(x => x.id === id);
+  if (!a || !can.admin()) return;
+  if (a.status !== '등록완료') { toast('등록완료된 지원자만 등록취소할 수 있습니다.', 'err'); return; }
+  const reason = (prompt(`${a.name_ko} (${a.receipt_no}) 학생의 등록을 취소합니다.\n취소 사유를 입력하세요. (예: 본인 요청, 타 대학 진학, 비자 거절)`) || '').trim();
+  if (!reason) { toast('취소 사유를 입력해야 등록을 취소할 수 있습니다.', 'err'); return; }
+  if (await saveRegStatus(a, '등록취소', `[등록취소 ${todayYMD()}] ${reason}`)) toast(`${a.name_ko}: 등록취소 처리되었습니다.`);
+}
+async function restoreRegistration(id) {
+  const a = S.apps.find(x => x.id === id);
+  if (!a || !can.admin() || a.status !== '등록취소') return;
+  if (!confirm(`${a.name_ko} 학생의 등록 취소를 철회하고 '등록완료' 상태로 되돌립니다. 계속할까요?`)) return;
+  if (await saveRegStatus(a, '등록완료', `[등록취소 철회 ${todayYMD()}]`)) { toast(`${a.name_ko}: 등록완료 상태로 되돌렸습니다.`); openDetail(id); }
+}
+/* 권한 때문에 한 줄도 바뀌지 않으면 DB가 오류 없이 빈 결과를 주므로 그 경우도 실패로 봅니다 */
+async function saveRegStatus(a, status, line) {
+  setBusy(true);
+  const { data, error } = await sb.from('applicants').update({ status, memo: a.memo ? `${a.memo}\n${line}` : line }).eq('id', a.id).select('id');
+  setBusy(false);
+  if (error || !data || !data.length) { toast(error ? errMsg(error) : '저장되지 않았습니다. 수정 권한을 확인하세요.', 'err'); return false; }
+  closeModal(); await reloadAndRender();
+  return true;
 }
 async function deleteApplicant(id) {
   const a = S.apps.find(x => x.id === id);

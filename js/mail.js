@@ -14,7 +14,7 @@ const MAIL_KINDS = {
   면접안내: {
     label: '면접 안내',
     desc: '면접심사 단계 지원자에게 면접 일시·순서·Zoom 주소를 안내합니다.',
-    targets: () => S.apps.filter(a => a.status === '면접심사' || (S.interviews[a.id] && !['불합격', '접수취소'].includes(a.status))),
+    targets: () => S.apps.filter(a => a.status === '면접심사' || (S.interviews[a.id] && !['불합격', ...CANCEL_STATUSES].includes(a.status))),
     zoom: true,
     tplVer: 2,
     info: a => { const iv = S.interviews[a.id] || {}; return iv.scheduled_at ? fmtDateTime(iv.scheduled_at) : '<span style="color:var(--warn)">면접일시 미정</span>'; },
@@ -353,7 +353,7 @@ function mailRemember(k, o) { try { localStorage.setItem(mailKey(k), JSON.string
 const emailOk = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || '').trim());
 const zoomOk = u => !u || /^https:\/\/[^\s"'<>]+$/.test(u);
 function mailTargets(k = mailKind) {
-  return MAIL_KINDS[k].targets().filter(a => a.status !== '접수취소')
+  return MAIL_KINDS[k].targets().filter(a => !CANCEL_STATUSES.includes(a.status))
     .sort((x, y) => { const ox = orderOf(x), oy = orderOf(y); if (ox != null && oy != null && ox !== oy) return ox - oy; if ((ox == null) !== (oy == null)) return ox == null ? 1 : -1; return String(x.receipt_no).localeCompare(String(y.receipt_no)); });
 }
 
