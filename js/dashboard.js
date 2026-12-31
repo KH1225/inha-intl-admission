@@ -78,6 +78,7 @@ function listButtons() {
   b.push(`<button class="btn ok" onclick="openPassMatrix()">합격자 현황 (학과·국적별)</button>`);
   b.push(`<button class="btn pur" onclick="switchTab('eval')">면접평가표 (전체 평가)</button>`);
   if (can.admin()) b.push(`<button class="btn blue" onclick="openOrderModal()">면접 순서 지정</button>`);
+  if (can.broad()) b.push(`<button class="btn blue" onclick="openStay()">입국 · 기숙사 입실 조사</button>`);
   if (can.edit()) b.push(`<button class="btn blue" onclick="openMailModal()">안내 메일 발송</button>`);
   if (S.role === 'admin' || S.role === 'staff' || S.role === 'director') b.push(`<button class="btn" onclick="switchTab('eval');printEvalSheet()">면접평가표 인쇄</button>`);
   return b.join('');
@@ -269,7 +270,7 @@ function rowHtml(a) {
       <div class="nm"><span class="nw">${esc(a.name_ko)}</span> <span class="muted small">${a.gender === '여' ? '여' : '남'}</span>${ag}</div>
       <div class="muted small">${esc(a.name_en)}</div>
       ${full && emailCheckOn() && emailCheckTarget(a) ? emailChipHtml(a) : ''}
-      ${full && a.dorm_application ? `<div class="small" style="color:#0d9488;font-weight:700">기숙사: ${esc(dormRoom(a.dorm_room) ? dormRoom(a.dorm_room).ko : '신청 (객실 미정)')}</div>` : ''}</div></div></td>
+      ${full && a.dorm_application ? `<div class="small" style="color:#0d9488;font-weight:700">기숙사: ${esc(dormRoom(a.dorm_room) ? dormRoom(a.dorm_room).ko : '신청 (객실 미정)')}${dormInText(a) ? `<div>${esc(dormInText(a))}</div>` : ''}</div>` : ''}</div></div></td>
     <td style="white-space:nowrap">${esc(a.nationality)}</td>
     <td><div class="nm nw">${esc(d.name_ko || '-')} <span class="badge kind ${a.admission_kind === '편입학' ? 'tr' : ''}">${esc(a.admission_kind === '편입학' ? '편입학' : '신입학')}</span></div>
       ${d.program_type ? `<div class="muted small">${esc(d.program_type === '전공심화' ? '전공심화과정' : d.program_type)}</div>` : ''}</td>

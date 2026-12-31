@@ -588,6 +588,12 @@ async function mailSend(test) {
   if (K.fees) {
     const n = ids.filter(id => { const x = mailFees[id]; return x && x.dorm.on && !(x.dorm.amt > 0); }).length;
     if (n) warns.push(`기숙사비를 체크했지만 객실(금액)을 고르지 않은 지원자 ${n}명 (기숙사비가 빠짐)`);
+    if (stayDb()) {
+      const m = ids.filter(id => { const a = S.apps.find(x => x.id === id); return a && a.dorm_application && !a.dorm_in_date; }).length;
+      if (m) warns.push(`기숙사 신청자 중 입실일자가 없는 학생 ${m}명 (선입사비가 계산되지 않음)`);
+      const r = ids.filter(id => { const x = mailFees[id]; return x && x.early.days > 0 && !x.early.rate; }).length;
+      if (r) warns.push(`선입사지만 객실이 정해지지 않은 학생 ${r}명 (선입사비가 빠짐)`);
+    }
   }
   if (K.extras) { const empty = K.extras.filter(([k]) => !f.extra[k]).map(([, l]) => l); if (empty.length) warns.push(`비어 있는 안내 항목: ${empty.join(', ')}`); }
   if (!test && !confirm(`[${K.label}] ${ids.length}명에게 메일을 발송합니다.` + (attach ? `\n📎 ${attach.label} PDF 첨부 (발급 기록이 남습니다)` : '') + (nCc ? `\n✉ 추가 이메일(참조)도 함께 받는 지원자 ${nCc}명` : '') + (warns.length ? '\n\n⚠ ' + warns.join('\n⚠ ') : '') + '\n\n계속할까요?')) return;
@@ -651,6 +657,7 @@ async function mailSend(test) {
 /* ---------- 사람별 납부 비용 (오리엔테이션 안내) ----------
    등록금 부족분: 고지 금액 − 수납 금액 (자동)
    외국인등록비: 비자가 없거나(국외 체류) 현재 비자로 유학할 수 없는 사람에게 자동 체크
+   선입사비: 입실일자가 정규 입사일보다 빠르면 1일 숙박비 × 일수로 자동 (입실일자는 '입국 · 기숙사 입실 조사'에서 입력)
    기숙사비: 지원자 정보의 기숙사 기간·객실 유형(dorm_room)으로 자동 — 여기서 고르면 지원자 정보에도 저장
             (DB에 dorm_room 칸이 없을 때만 이 브라우저에 기억) */
 const ARC_FEE_DEFAULT = 35000;
@@ -683,7 +690,16 @@ function feeInit(list) {
     const sh = feeShort(a), arc = feeArcWhy(a), opt = a.dorm_room || (feeDb() ? '' : (sv.dorm || {})[a.id]) || '', d = dormRoom(opt);
     mailFees[a.id] = { sh: { on: sh.amt > 0, amt: sh.amt, why: sh.why }, arc: { on: arc.on, why: arc.why },
       dorm: { on: !!a.dorm_application, opt: d ? opt : '', amt: d ? d.amt : 0 } };
+    const e = feeEarly(a, d ? opt : ''); mailFees[a.id].early = { on: e.amt > 0, ...e };
   });
+}
+/* 선입사비: 기숙사 신청자의 입실일자와 (이 화면에서 고른) 객실로 계산 */
+const feeEarly = (a, opt) => ({ ...dormEarly(opt, a.dorm_application ? a.dorm_in_date : ''), date: a.dorm_in_date || '' });
+function feeEarlyText(a, e) {
+  if (!a.dorm_application) return '';
+  if (!e.date) return stayDb() ? '입실일자 미입력' : '';
+  if (!e.days) return `입실 ${stayMd(e.date)} · 선입사 비용 없음`;
+  return `입실 ${stayMd(e.date)} · ${e.days}일${e.rate ? ` × ${won(e.rate)}` : ' · 객실을 고르면 계산됩니다'}`;
 }
 const feeDb = () => !!(S.hasCol && S.hasCol.dorm_room);
 async function feeDormStore(id, k) {
@@ -694,7 +710,7 @@ async function feeDormStore(id, k) {
   Object.assign(a, p);
   toast(`${a.name_ko}: 기숙사 ${k ? dormRoom(k).ko : '객실 미정'} — 지원자 정보에 저장했습니다.`);
 }
-function feeTotal(x) { return (x.sh.on ? x.sh.amt : 0) + (x.arc.on ? feeArcAmt() : 0) + (x.dorm.on ? x.dorm.amt : 0); }
+function feeTotal(x) { return (x.sh.on ? x.sh.amt : 0) + (x.arc.on ? feeArcAmt() : 0) + (x.dorm.on ? x.dorm.amt : 0) + (x.early.on ? x.early.amt : 0); }
 function feeSection(list) {
   feeInit(list);
   const arcAmt = feeSaved().arc || ARC_FEE_DEFAULT;
@@ -708,12 +724,13 @@ function feeSection(list) {
       <td class="nw">${ck('dorm', x.dorm.on)} <select class="fe-dorm" data-id="${a.id}" onchange="feeRead()" style="width:auto;padding:5px 7px;font-size:12px">
           <option value="">객실·기간 선택</option>${DORM_FEES.map(d => `<option value="${d.k}" ${d.k === x.dorm.opt ? 'selected' : ''}>${esc(d.ko)} — ${won(d.amt)}</option>`).join('')}</select>
         <div class="muted small">${a.dorm_application ? (dormRoom(a.dorm_room) ? '지원자 정보에 저장된 객실' : '기숙사 신청 · 객실 미정') : '기숙사 미신청'}</div></td>
+      <td class="nw">${ck('early', x.early.on)} <span class="fe-early-amt" data-id="${a.id}">${won(x.early.amt)}</span><div class="muted small fe-early-why" data-id="${a.id}">${esc(feeEarlyText(a, x.early))}</div></td>
       <td class="nw" style="font-weight:700" id="fe-tot-${a.id}">${won(feeTotal(x))}</td></tr>`;
   }).join('');
   return `<div class="sec"><h3>납부 비용 (사람별) <span class="muted small">체크한 항목만 본문의 <code>{납부비용}</code> 자리에 들어가고, 하나도 없으면 그 부분이 빠집니다</span></h3>
-    <div class="muted small" style="margin-bottom:6px">등록금 부족분은 수납 금액으로 자동 계산 · 외국인등록비는 비자가 없거나(국외 체류) D-2·F 비자가 아닌 사람(D-4 포함)에게 자동 체크 · 기숙사비는 지원자 정보의 기숙사 기간·객실 유형으로 자동으로 들어갑니다${feeDb() ? ' (여기서 고르면 지원자 정보에도 저장)' : ' (DB에 객실 칸이 없어 고른 객실은 이 브라우저에만 기억 — sql/2026-11-11_기숙사_객실유형.sql 실행 필요)'}</div>
+    <div class="muted small" style="margin-bottom:6px">등록금 부족분은 수납 금액으로 자동 계산 · 외국인등록비는 비자가 없거나(국외 체류) D-2·F 비자가 아닌 사람(D-4 포함)에게 자동 체크 · 기숙사비는 지원자 정보의 기숙사 기간·객실 유형으로 자동으로 들어갑니다${feeDb() ? ' (여기서 고르면 지원자 정보에도 저장)' : ' (DB에 객실 칸이 없어 고른 객실은 이 브라우저에만 기억 — sql/2026-11-11_기숙사_객실유형.sql 실행 필요)'} · 선입사비는 입실일자가 정규 입사일보다 빠르면 자동 계산</div>
     <div class="grid2">${field('외국인등록비 (1인)', `<input id="fe-arc" type="number" min="0" step="1000" value="${arcAmt}" oninput="feeRead()">`)}</div>
-    ${list.length ? `<div class="tbl-wrap" style="max-height:300px;overflow:auto"><table class="tbl" style="min-width:900px"><thead><tr><th>접수번호</th><th>성명</th><th>등록금 부족분</th><th>외국인등록비</th><th>기숙사비</th><th>합계</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}</div>`;
+    ${list.length ? `<div class="tbl-wrap" style="max-height:300px;overflow:auto"><table class="tbl" style="min-width:1080px"><thead><tr><th>접수번호</th><th>성명</th><th>등록금 부족분</th><th>외국인등록비</th><th>기숙사비</th><th>선입사비</th><th>합계</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}</div>`;
 }
 function feeRead() {
   const arc = feeArcAmt();
@@ -728,6 +745,10 @@ function feeRead() {
     if (d && d.k !== x.dorm.opt) c3.checked = true; // 객실을 고르면 자동 체크
     if ((d ? d.k : '') !== x.dorm.opt) feeDormStore(id, d ? d.k : '');
     x.dorm.opt = d ? d.k : ''; x.dorm.amt = d ? d.amt : 0; x.dorm.on = c3.checked;
+    const c4 = q('fe-ck', 'early'), a = S.apps.find(y => String(y.id) === String(id)), e = feeEarly(a, x.dorm.opt);
+    if (e.amt !== x.early.amt) c4.checked = e.amt > 0; // 객실이 바뀌어 금액이 달라지면 자동 체크
+    x.early = { on: c4.checked, ...e };
+    q('fe-early-amt').textContent = won(e.amt); q('fe-early-why').textContent = feeEarlyText(a, e);
     const t = $(`#fe-tot-${id}`); if (t) t.textContent = won(feeTotal(x));
   });
   feeSave(); mailPreview();
@@ -739,6 +760,11 @@ function feeVars(a) {
   if (x.sh.on && x.sh.amt > 0) it.push(['등록금 부족분', 'Tuition shortfall', x.sh.amt]);
   if (x.arc.on) it.push(['외국인등록비', 'Alien registration fee', feeArcAmt()]);
   if (x.dorm.on && x.dorm.amt > 0) { const d = DORM_FEES.find(o => o.k === x.dorm.opt); it.push([`기숙사비 (${d.ko})`, `Dormitory fee (${d.en})`, x.dorm.amt]); }
+  if (x.early.on && x.early.amt > 0) {
+    const e = x.early, d = dormRoom(x.dorm.opt);
+    it.push([`기숙사 선입사비 (${d.ko.split(' · ')[1].replace(/ \(.*\)$/, '')}, ${stayMd(e.date)} 입실 — ${mailWonKo(e.rate)} × ${e.days}일)`,
+      `Early move-in fee (${d.en.split(' · ')[1].replace(/ \(.*\)$/, '')}, move-in on ${stayMdEn(e.date)} — ${mailWonEn(e.rate)} × ${e.days} day${e.days > 1 ? 's' : ''})`, e.amt]);
+  }
   if (!it.length) return { 납부비용: '', 납부비용_영문: '' };
   const sum = it.reduce((n, i) => n + i[2], 0);
   return {

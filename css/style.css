@@ -514,3 +514,13 @@ button.mail-chk{cursor:pointer}
 .d2-cell input{width:auto;margin:0}
 .d2-need{color:#c2410c}.d2-unk{color:#c2410c;font-size:12px;font-weight:700}
 .d2-sw{font:inherit;font-size:12px;border:0;background:none;color:var(--mute);text-decoration:underline;cursor:pointer;padding:0 2px}
+
+/* 입국·기숙사 입실 조사 */
+.stay-t{min-width:1020px}
+.stay-t td{vertical-align:top}
+.stay-t input,.stay-t select{padding:6px 8px;font-size:13px;width:auto}
+.stay-t .st-fl{width:100px}
+.stay-t tr.dirty td:first-child{box-shadow:inset 3px 0 0 #1d4ed8}
+.stay-early{color:#0d9488;font-weight:700}
+.stay-miss{color:#c2410c}
+.stay-bad{color:#b91c1c;font-weight:700}

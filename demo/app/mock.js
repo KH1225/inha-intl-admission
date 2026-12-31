@@ -56,13 +56,14 @@
     id: 'a' + (i + 1), term_id: 1, receipt_no: `ITC-2027-${String(i + 1).padStart(3, '0')}`, name_ko: p[0], name_en: p[1], gender: p[2], birth_date: p[3],
     nationality: p[4], admission_kind: p[5], transfer_year: p[13] || null, department_id: p[6], qualification_code: p[7], route: p[8],
     agency_id: p[8] === '유학원' ? (i % 2 ? 2 : 1) : null, partner_school_id: p[8] === '협약학교 추천' ? 1 : null, topik_level: p[9], visa_type: p[10],
-    email: `student${i + 1}@example.com`, phone: '010-0000-0000', high_school: 'Sample High School', gpa: null, dorm_application: i % 3 === 0,
+    email: `student${i + 1}@example.com`, phone: '010-0000-0000', high_school: 'Sample High School', gpa: null, dorm_application: i % 3 === 0 || i === 5,
     dorm_room: i === 5 ? '16-2B' : null, status: p[11], scholarship_type: p[12] ? 'TOPIK 우수' : null, scholarship_pct: p[12] ? 30 : 0,
     scholarship_amount: p[12] ? 735000 : 0, scholarship_source: p[12] ? '자동' : null, memo: null, photo_path: `a${i + 1}.jpg`, kiip_level: ({ 3: 3, 4: 2, 6: 5, 9: 4, 11: 2 })[i] ?? null,
     created_at: `2026-11-${String(2 + i).padStart(2, '0')}T10:00:00+09:00`, updated_at: '2026-11-14T10:00:00+09:00',
     domestic_hs: false, cc_emails: i === 0 ? 'parent@example.com' : null, prev_university: p[5] === '편입학' ? 'Sample College of Languages' : null,
     email_verified_at: p[8] === '개별지원' && i % 2 === 0 ? '2026-11-20T14:00:00+09:00' : null,
-    d2_needed: null, d2_bank_at: null, d2_letter_at: null
+    d2_needed: null, d2_bank_at: null, d2_letter_at: null,
+    abroad: null, arrival_date: null, arrival_flight: null, dorm_in_date: i === 5 ? '2027-02-25' : null
   }));
   const FEMALE = new Set(P.map((p, i) => (p[2] === '여' ? 'a' + (i + 1) : null)));
 

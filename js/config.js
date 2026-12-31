@@ -41,3 +41,10 @@ const DORM_FEES = [
   { k: '24-4', ko: '24주 · 4인실 (공용 욕실)', en: '24 weeks · Quad Room (shared bathroom)', amt: 1140000 }
 ];
 const dormRoom = k => DORM_FEES.find(x => x.k === k) || null;
+
+/* 기숙사 입사일과 선입사 비용 — 학기마다 한 줄씩 추가하세요 (year: 모집 학년도)
+   선입사 비용 = 1일 숙박비 × (정규 입사일까지 남은 일수).  예: 2월 27일 입실 = 1일, 2월 22일 입실 = 6일 */
+const DORM_IN_PERIODS = [
+  { year: 2027, early: '2027-02-22', regular: '2027-02-28' }
+];
+const DORM_EARLY_RATES = { '2A': 17000, '2B': 15000, '3': 13000, '4': 10000 }; // 객실 유형별 1일 숙박비(원)
