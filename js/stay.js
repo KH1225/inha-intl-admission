@@ -30,11 +30,9 @@ function dormInBad(d) {
   return p && d && d < p.early ? `입실은 ${stayMd(p.early)}부터 가능합니다` : '';
 }
 
-/* 국외 체류 여부: 직접 고른 값 → 입국 기록이 있으면 국외 → 비자 종류(비어 있거나 국외·해외·없음) */
-function abroadAuto(a) {
-  const v = String(a.visa_type || '').trim();
-  return !!(a.arrival_date || a.arrival_flight) || !v || /국외|해외|없음|none|abroad/i.test(v);
-}
+/* 국외 체류 여부: 직접 고른 값이 있으면 그 값, 없으면 표준입학허가서 발급 대상(D-2 발급 필요)을 모두 국외 체류로 봅니다.
+   이미 입력한 입국 정보가 있으면 대상에서 빠져도 국외로 남겨 입력값이 가려지지 않게 합니다 */
+const abroadAuto = a => d2Info(a).need || !!(a.arrival_date || a.arrival_flight);
 const isAbroad = a => (a.abroad == null ? abroadAuto(a) : !!a.abroad);
 const stayApps = () => activeApps().filter(a => a.status === '등록완료')
   .sort((x, y) => String(x.receipt_no).localeCompare(String(y.receipt_no)));
@@ -61,7 +59,7 @@ function openStay(id) {
     return `<tr class="stay-r" data-id="${esc(a.id)}">
       <td class="nw"><b>${esc(a.name_ko)}</b> <span class="muted small">${esc(a.receipt_no)}</span><div class="muted small">${esc(a.name_en)}</div><div class="muted small">${esc(a.nationality)} · ${esc(deptName(a.department_id))}</div></td>
       <td><select class="st-ab" ${dis} aria-label="${esc(a.name_ko)} 체류지"><option value="">자동 (${auto ? '국외' : '국내'})</option><option value="1" ${a.abroad === true ? 'selected' : ''}>국외 체류</option><option value="0" ${a.abroad === false ? 'selected' : ''}>국내 체류</option></select>
-        <div class="muted small">비자: ${esc(a.visa_type || '미입력')}</div></td>
+        <div class="muted small">비자: ${esc(a.visa_type || '미입력')}</div><div class="muted small">허가서 ${d2Info(a).need ? '발급 대상' : '대상 아님'}</div></td>
       <td><input class="st-ad" type="date" ${dis} value="${esc(a.arrival_date || '')}" aria-label="${esc(a.name_ko)} 입국일자"></td>
       <td><input class="st-fl" maxlength="40" ${dis} value="${esc(a.arrival_flight || '')}" placeholder="예: KE902" aria-label="${esc(a.name_ko)} 항공편"></td>
       <td><select class="st-rm" ${dis} aria-label="${esc(a.name_ko)} 기숙사"><option value="no">미신청</option><option value="" ${a.dorm_application && !dormRoom(a.dorm_room) ? 'selected' : ''}>신청 · 객실 미정</option>${DORM_FEES.map(d => `<option value="${d.k}" ${a.dorm_application && a.dorm_room === d.k ? 'selected' : ''}>${esc(d.ko.replace(/ \(.*\)$/, ''))}</option>`).join('')}</select></td>
